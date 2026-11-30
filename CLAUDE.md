@@ -2229,11 +2229,17 @@ on 2026-05-15. onnxruntime-node is the part that still moves.
 
 **The weights are pinned to a commit and checked file by file.** `MODEL_SOURCES`
 is a commit SHA, not `main` — a branch can be moved, and these bytes are fed to
-a native ONNX parser. Each `MODEL_FILES` entry carries the git blob id
-(`sha1("blob <size>\0" + bytes)`), which Hugging Face publishes for non-LFS
-files and which cannot change without changing the commit; a download whose
-hash differs is deleted instead of renamed into place. Bumping the model means
-updating the SHA and every `oid` together, from the HF tree API.
+a native ONNX parser. Each `MODEL_FILES` entry carries the content's SHA-256;
+a download whose hash differs is deleted instead of renamed into place.
+Bumping the model means updating the SHA and every hash together, from the HF
+tree API: for an LFS file (every `.onnx`) take **`lfs.oid`**, never the plain
+`oid` beside it — that is the git blob id of the LFS *pointer*, not of the
+weights. 1.18.0–1.29.12 checked the weights against it, so every fresh download
+failed with "does not match the published checksum" (machines that had the
+model from before 1.18 never noticed). For a JSON file the API gives only the
+blob id (`sha1("blob <size>\0" + bytes)`): download it, check that, then record
+its SHA-256. Verify a change by running `downloadModel` into an empty folder,
+not by reading the table.
 
 **The weights are not in the installer.** They are 383 MB against a 246 MB
 installer, for an opt-in feature, so `electron/ttsModel.ts` downloads them once

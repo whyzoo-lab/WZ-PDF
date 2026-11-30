@@ -21,3 +21,25 @@ describe('where "back" goes', () => {
     expect(previousTarget(0, 100)).toBe(-1)
   })
 })
+
+describe('downloading the voice', () => {
+  it('reports a failure and keeps the reason, instead of looking like success', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useTts } = await import('./useTts')
+    const api = {
+      ttsModelStatus: async () => ({ ready: false, bytesPresent: 0, bytesTotal: 1, dir: '' }),
+      ttsDownload: async () => ({ ok: false, error: 'onnx/vocoder.onnx: connect ETIMEDOUT 1.2.3.4:443' }),
+      onTtsDownloadProgress: () => () => {},
+    }
+    ;(window as unknown as { electronAPI: unknown }).electronAPI = api
+    try {
+      const { result } = renderHook(() => useTts())
+      let ok = true
+      await act(async () => { ok = await result.current.download() })
+      expect(ok).toBe(false)
+      expect(result.current.error).toContain('ETIMEDOUT')
+    } finally {
+      delete (window as unknown as { electronAPI?: unknown }).electronAPI
+    }
+  })
+})

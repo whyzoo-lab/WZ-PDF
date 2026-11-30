@@ -434,18 +434,21 @@ export function useTts() {
     setStatus('speaking')
   }, [])
 
-  const download = useCallback(async () => {
+  /** True once the weights are on disk; on false the reason is in `error`. */
+  const download = useCallback(async (): Promise<boolean> => {
     const api = window.electronAPI
-    if (!api?.ttsDownload) return
+    if (!api?.ttsDownload) return false
     setDownloading(true)
     setError(null)
     try {
       const result = await api.ttsDownload()
-      if (!result.ok && result.error) setError(result.error)
+      if (!result.ok) setError(result.error || 'Download failed')
+      return result.ok
     } catch (err) {
       // An IPC rejection used to escape here, which left the consent prompt
       // open with nothing happening behind it.
       setError(err instanceof Error ? err.message : String(err))
+      return false
     } finally {
       setDownloading(false)
       setDownloadProgress(null)

@@ -1709,7 +1709,10 @@ export default function App() {
 
   const handleTtsDownload = useCallback(async () => {
     try {
-      await tts.download()
+      // A failed download keeps the prompt open: the reason is shown there,
+      // and only there. Closing it (as this used to, success or not) left the
+      // reader with a prompt that vanished and nothing said why.
+      if (!await tts.download()) return
       setTtsPromptOpen(false)
       // Carry on into what the user actually asked for. Stopping here leaves
       // them staring at a finished download with nothing happening, having to
