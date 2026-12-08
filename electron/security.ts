@@ -323,3 +323,24 @@ export function hasSupportedDocumentSignature(bytes: Uint8Array): boolean {
     at(0, 0x49, 0x49, 0x2a, 0x00) || at(0, 0x4d, 0x4d, 0x00, 0x2a)  // TIFF, little / big endian
   )
 }
+
+/**
+ * What the renderer may set on the OS print dialog (`print-page`): the
+ * orientation, and the pages as 0-based inclusive runs. Anything else is
+ * dropped; a malformed range means "all pages", never an error mid-print.
+ */
+export function printPageOptions(input: unknown): { landscape: boolean; pageRanges?: { from: number; to: number }[] } {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const landscape = o.landscape === true
+  const raw = o.pageRanges
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 1000) return { landscape }
+  const pageRanges: { from: number; to: number }[] = []
+  for (const r of raw) {
+    const from = (r as { from?: unknown })?.from
+    const to = (r as { to?: unknown })?.to
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to)) return { landscape }
+    if ((from as number) < 0 || (to as number) < (from as number)) return { landscape }
+    pageRanges.push({ from: from as number, to: to as number })
+  }
+  return { landscape, pageRanges }
+}

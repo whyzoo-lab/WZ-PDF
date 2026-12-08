@@ -18,6 +18,7 @@
  */
 
 import { copyCanvases } from './htmlPrint'
+import { openPrintDialog, type PrintChoice } from './printDialog'
 
 export interface PdfJob {
   /** @page rules and print-only overrides for this document. */
@@ -120,12 +121,16 @@ export async function mergePdfs(parts: Uint8Array[]): Promise<Uint8Array> {
 }
 
 /**
- * The web build's fallback: the same layout, sent to the browser's print
- * dialog, whose destinations include "Save as PDF". Only a one-piece job.
+ * The same layout, sent to the print dialog. Only a one-piece job. In the
+ * desktop app `choice` (from the preview: the pages and which way the paper
+ * turns) is handed to the OS dialog; without it, the browser's own dialog.
  */
-export async function printOfficeJob(job: PdfJob): Promise<void> {
+export async function printOfficeJob(job: PdfJob, choice?: PrintChoice): Promise<void> {
   const content = await job.piece(0)
-  await withPrintLayout(content, job, async () => { window.print() })
+  await withPrintLayout(content, job, async () => {
+    if (choice) await openPrintDialog(choice)
+    else window.print()
+  })
 }
 
 /** A deep copy of `el` with its canvases' pixels (charts) carried over. */

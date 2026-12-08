@@ -831,6 +831,16 @@ landscape when the sheet is wider than portrait — and a large sheet in
   gets text. The web build keeps the browser's own preview; a many-piece sheet
   keeps the fallback above. Checked in the packaged app with a deck, a Word
   file, Markdown and a sheet (~1.4 s to the preview).
+- **Pages and orientation are chosen in that preview, not the OS dialog**
+  (1.29.14). `window.print()` opened the Windows dialog knowing nothing of
+  the document: a portrait file came up as 가로, and a custom range typed
+  there failed. The preview takes a range (`utils/pageRange.ts`: `1-3, 5`,
+  `2~4`, `7-`; a page past the end is refused inline), and
+  `services/printDialog.ts` opens the dialog through `print-page`
+  (`webContents.print`, `silent: false`) with `landscape` from the pages'
+  shapes and, for text jobs, `pageRanges`; picture jobs mount only the chosen
+  pages and add `@page { size: portrait|landscape }`. Only those two values
+  cross IPC (`printPageOptions`). The web build keeps `window.print()`.
 - **printToPDF paints `@page` margins with the window's background**, the
   dark `#111827` of `app.html`, not the document's: Markdown, mail and sheet
   PDFs (which have margins) came out framed in black. `withPrintLayout` adds

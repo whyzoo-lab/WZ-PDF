@@ -96,8 +96,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     error?: string
   }> => ipcRenderer.invoke('export-exe', data, name),
 
-  // (No print IPC: the renderer calls window.print() directly so the Chrome
-  // print-preview UI shows up in the desktop app instead of the OS dialog.)
+  /**
+   * The OS print dialog for this page, opened with the orientation and pages
+   * the reader chose in the app's own preview. Resolves when it closes.
+   */
+  printPage: (options: { landscape: boolean; pageRanges?: { from: number; to: number }[] }): Promise<{ success: boolean; reason?: string }> =>
+    ipcRenderer.invoke('print-page', options),
 
   /**
    * This page, as laid out for print, as PDF bytes — how Word, PowerPoint and

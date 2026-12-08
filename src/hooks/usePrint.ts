@@ -3,6 +3,7 @@ import type { ViewerDoc } from '../types/viewerDoc'
 import type { Annotation } from '../types/annotation'
 import { drawAnnotations, loadImage } from '../services/annotationCanvas'
 import { nextFrame } from '../services/htmlPrint'
+import { isLandscape, openPrintDialog, pageOrientationStyle, type PrintChoice } from '../services/printDialog'
 import { t } from '../i18n'
 import { errorMessage } from '../utils/errors'
 
@@ -90,8 +91,8 @@ async function renderPageWithAnnotations(
  *   2. Drop them into a single `#wz-print-root` container under <body>.
  *   3. Toggle `data-wz-printing` on <body> so the print CSS hides the app
  *      shell and shows only the print root.
- *   4. Call window.print() (web AND desktop — Electron's Chromium shows the
- *      same rich print-preview UI as a browser, so we use it everywhere).
+ *   4. Open the print dialog (services/printDialog): the desktop app through
+ *      the main process with the orientation set, the web build window.print().
  *   5. Clean up after the print dialog closes.
  *
  * `isPrinting` is exposed so the UI can show a "준비 중..." overlay because
@@ -107,7 +108,7 @@ export function usePrint({ pdfDoc, numPages, annotations, onError }: UsePrintArg
   const [previewPages, setPreviewPages] = useState<string[] | null>(null)
   // Set while the preview shows a document that prints its own way (Office,
   // Markdown, mail: their text, laid out for paper) rather than these pictures.
-  const printOther = useRef<(() => Promise<void>) | null>(null)
+  const printOther = useRef<((choice: PrintChoice) => Promise<void>) | null>(null)
 
   // Build every page (page + annotations) into a JPEG, then open the
   // preview. Printing itself happens on confirm.
@@ -141,7 +142,7 @@ export function usePrint({ pdfDoc, numPages, annotations, onError }: UsePrintArg
    * that would be printed, its pages are shown, and confirming calls `print`
    * — so what is on paper is the text, exactly as previewed.
    */
-  const previewThenPrint = useCallback(async (make: () => Promise<Uint8Array>, print: () => Promise<void>) => {
+  const previewThenPrint = useCallback(async (make: () => Promise<Uint8Array>, print: (choice: PrintChoice) => Promise<void>) => {
     setIsPrinting(true)
     setProgress({ done: 0, total: 0 })
     try {
@@ -165,44 +166,50 @@ export function usePrint({ pdfDoc, numPages, annotations, onError }: UsePrintArg
   // replaced or closed (printed, cancelled, or the app unmounts).
   useEffect(() => () => { previewPages?.forEach(url => URL.revokeObjectURL(url)) }, [previewPages])
 
-  // Send the already-composited pages to the printer. Mounts them into the
-  // hidden `#wz-print-root` (the print CSS shows only that) and calls
-  // window.print(); cleans up after the dialog closes.
-  const confirmPrint = useCallback(async () => {
+  // Send the already-composited pages to the printer — `selection` (1-based,
+  // from the preview) or all of them. Mounts them into the hidden
+  // `#wz-print-root` (the print CSS shows only that) and opens the dialog with
+  // the paper turned the way the pages are; cleans up after it closes.
+  const confirmPrint = useCallback(async (selection?: number[]) => {
     const pages = previewPages
     if (!pages || pages.length === 0) return
+    const chosen = selection && selection.length > 0 ? selection.filter(p => p >= 1 && p <= pages.length) : null
     const other = printOther.current
-    if (other) {
-      printOther.current = null
-      setPreviewPages(null)
-      try { await other() } catch (err) {
-        console.error('[print] failed:', err)
-        onError(t('print.failed', { error: errorMessage(err) }))
-      }
-      return
-    }
     let root: HTMLDivElement | null = null
+    let removeOrientation: (() => void) | null = null
     try {
-      // Decode all images before printing so the dialog never captures blanks.
-      const images = await Promise.all(pages.map(loadImage))
+      // Decoded before printing so the dialog never captures blanks; their
+      // sizes say which way the paper turns.
+      const wanted = chosen ? chosen.map(p => pages[p - 1]) : pages
+      const images = await Promise.all(wanted.map(loadImage))
+      const landscape = isLandscape(images.map(img => ({ width: img.naturalWidth, height: img.naturalHeight })))
+      if (other) {
+        printOther.current = null
+        setPreviewPages(null)
+        await other({ landscape, ...(chosen ? { pages: chosen } : {}) })
+        return
+      }
       root = document.createElement('div')
       root.id = 'wz-print-root'
       images.forEach(img => { img.setAttribute('data-wz-print', ''); root!.appendChild(img) })
       document.body.appendChild(root)
       document.body.setAttribute('data-wz-printing', '')
+      removeOrientation = pageOrientationStyle(landscape)
 
       // One frame so the print stylesheet applies before the dialog opens —
       // bounded, because rAF never fires while the window is occluded.
       await nextFrame()
 
-      // window.print() returns after the dialog closes, which our cleanup relies on.
-      window.print()
+      // Resolves after the dialog closes, which our cleanup relies on. Only
+      // the chosen pages are mounted, so the dialog prints all it is given.
+      await openPrintDialog({ landscape })
     } catch (err) {
       console.error('[print] failed:', err)
       onError(t('print.failed', { error: errorMessage(err) }))
     } finally {
       document.body.removeAttribute('data-wz-printing')
       root?.remove()
+      removeOrientation?.()
       setPreviewPages(null)
     }
   }, [previewPages, onError])

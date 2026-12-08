@@ -32,6 +32,7 @@ import {
   isImageDocumentPath,
   isTextDocumentPath,
   allowsPermission,
+  printPageOptions,
   isTrustedRendererUrl,
   isValidByteRange,
   parseHttpUrl,
@@ -993,10 +994,21 @@ ipcMain.handle('open-help', async (event, lang?: unknown) => {
 // that only opened a download page, and whose manifest stopped at 1.6.5.
 registerUpdateIpc(assertTrustedIpcSender)
 
-// (The previous `print-window` IPC used `webContents.print()`, which opens
-// the OS system print dialog with no real preview on Windows. The renderer
-// now calls `window.print()` directly instead — same Chromium under Electron
-// gives us the proper Chrome-style print preview in the desktop app too.)
+// ── Printing ─────────────────────────────────────────────────────────────
+// The renderer shows its own preview (Electron has no Chrome print preview)
+// and the reader picks the pages there; this opens the OS dialog with the
+// orientation and pages already set. `window.print()` gave the dialog
+// neither: a portrait document came up as landscape, and a range typed into
+// the dialog failed (reported on 1.29.13). Only these two values come from
+// the renderer, both checked; the dialog itself is the OS's.
+ipcMain.handle('print-page', async (event, options: unknown) => {
+  assertTrustedIpcSender(event)
+  const { landscape, pageRanges } = printPageOptions(options)
+  return new Promise<{ success: boolean; reason?: string }>(resolve => {
+    event.sender.print({ silent: false, printBackground: true, landscape, ...(pageRanges ? { pageRanges } : {}) },
+      (success, reason) => resolve(success ? { success } : { success, reason }))
+  })
+})
 
 // ── App lifecycle ───────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  printPageOptions,
   DOCUMENT_EXTENSIONS,
   hasSupportedDocumentSignature,
   isAllowedDocumentPath,
@@ -104,5 +105,18 @@ describe('Electron security helpers', () => {
     for (const ext of associations) {
       expect(DOCUMENT_EXTENSIONS, `installer registers .${ext}`).toContain(ext)
     }
+  })
+})
+
+describe('print-page options from the renderer', () => {
+  it('keeps the orientation and well-formed 0-based runs', () => {
+    expect(printPageOptions({ landscape: false, pageRanges: [{ from: 0, to: 2 }, { from: 4, to: 4 }] }))
+      .toEqual({ landscape: false, pageRanges: [{ from: 0, to: 2 }, { from: 4, to: 4 }] })
+  })
+  it('prints everything, portrait, when the input is not what it should be', () => {
+    expect(printPageOptions(null)).toEqual({ landscape: false })
+    expect(printPageOptions({ landscape: 'yes', pageRanges: [{ from: -1, to: 2 }] })).toEqual({ landscape: false })
+    expect(printPageOptions({ landscape: true, pageRanges: [{ from: 3, to: 1 }] })).toEqual({ landscape: true })
+    expect(printPageOptions({ pageRanges: [{ from: 0.5, to: 1 }], silent: true, deviceName: 'x' })).toEqual({ landscape: false })
   })
 })

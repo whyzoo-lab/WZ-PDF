@@ -1403,7 +1403,7 @@ export default function App() {
         // job makes — and prints the job itself, so paper gets text. The web
         // build goes to the browser's dialog, which has a preview of its own.
         const ready = job
-        if (canSaveOfficePdf()) { void previewThenPrint(() => officeJobToPdf(ready), () => printOfficeJob(ready)); return }
+        if (canSaveOfficePdf()) { void previewThenPrint(() => officeJobToPdf(ready), choice => printOfficeJob(ready, choice)); return }
         if (isOfficeKind(kind)) { await printOfficeJob(job); return }
       } else if (job) {
         // Too many rows for one print layout; the rows on screen are printed,

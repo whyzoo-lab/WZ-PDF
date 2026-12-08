@@ -130,6 +130,13 @@ export const en = {
   'print.pageCount': '{total} pages',
   'print.doPrint': 'Print',
   'print.cancel': 'Cancel',
+  'print.rangeAll': 'All pages',
+  'print.rangePages': 'Pages',
+  'print.rangePlaceholder': 'e.g. 1-3, 5',
+  'print.rangeEmpty': 'Enter the pages to print',
+  'print.rangeSyntax': 'Write it like 1-3, 5',
+  'print.rangeOutOfRange': 'This document has {total} pages',
+  'print.rangeCount': 'Printing {count} pages',
 
   // ── Upload / file errors ──────────────────────────────────────────────────
   'error.pdfOnly': 'Only PDF files can be opened.',

@@ -130,6 +130,13 @@ export const ko = {
   'print.pageCount': '{total}페이지',
   'print.doPrint': '인쇄',
   'print.cancel': '취소',
+  'print.rangeAll': '모든 페이지',
+  'print.rangePages': '페이지 지정',
+  'print.rangePlaceholder': '예: 1-3, 5',
+  'print.rangeEmpty': '인쇄할 페이지를 적어 주세요',
+  'print.rangeSyntax': '1-3, 5 처럼 적어 주세요',
+  'print.rangeOutOfRange': '이 문서는 {total}페이지까지 있습니다',
+  'print.rangeCount': '{count}페이지 인쇄',
 
   // ── Upload / file errors ──────────────────────────────────────────────────
   'error.pdfOnly': 'PDF 파일만 열 수 있습니다.',
