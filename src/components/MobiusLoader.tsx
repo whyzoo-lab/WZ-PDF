@@ -13,7 +13,8 @@ import { loaderDrawn, loaderMounted } from '../services/loaderSignal'
  * replaces the app's "opening…" carries on the same motion rather than
  * starting over.
  *
- * Shown at half opacity: at full strength it was too heavy for a spinner.
+ * Shown as drawn: the pastel look is opaque. (The first, darker look was
+ * shown at half opacity, which greyed every colour.)
  */
 
 const EPOCH = typeof performance !== 'undefined' ? performance.now() : 0
@@ -73,5 +74,5 @@ export default function MobiusLoader({ size = 150 }: { size?: number }) {
     }
   }, [size])
 
-  return <canvas ref={ref} aria-hidden="true" style={{ width: size, height: size, opacity: 0.5 }} />
+  return <canvas ref={ref} aria-hidden="true" style={{ width: size, height: size }} />
 }

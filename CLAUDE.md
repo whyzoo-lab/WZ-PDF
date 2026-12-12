@@ -1530,7 +1530,17 @@ borders took the light twice and the tube showed a grid. ~3-4 ms a frame at
 2x, drawn at 30 fps. Nothing is drawn behind it: the dark lens the light
 theme had read as a grey disc round the loader, and without it the tube
 and wisps still show on a pale page. One still frame for
-`prefers-reduced-motion`. Shown at **50 % opacity** (1.29.6: "too dark").
+`prefers-reduced-motion`.
+
+**The look is opaque pastel, nothing round it** (after 1.29.14: "칙칙하다,
+좀 더 깔끔하게"). The navy tube (shaded side at 14 % lightness), the additive
+aura, four wisps, flare and sparks, and the canvas at 50 % opacity summed to a
+purple-grey haze on the pale page. Now: periwinkle-to-lavender with a 60 %
+lightness floor (half-Lambert), a white highlight mixed into each quad, a
+white ring with a periwinkle edge, a mint tint fading behind it; no `lighter`
+compositing anywhere, full opacity, same on both themes. Three looks were
+drawn side by side in Chromium on #e6e7ea and #2a2c31 before choosing; the
+vivid "candy" and neon "aurora" were the ones not taken.
 
 **It is drawn by a worker** (1.29.6; `services/mobiusDraw.ts` the drawing,
 `services/mobiusWorker.ts` the loop, on an OffscreenCanvas from
