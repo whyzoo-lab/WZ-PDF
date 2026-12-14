@@ -155,7 +155,10 @@ layer and F5 fullscreen, xlsx, pptx with notes, docx, HWPX, OCR of a picture,
 a 20,000-heading Markdown file (1.8 s to the page). Two things to repeat next
 time: the four `ort-wasm-simd-threaded*` files in `public/ocr/wasm/` must be
 copied again from `node_modules/onnxruntime-web/dist/` (they are gitignored
-and must match the installed version; `ORT_VERSION` in `ocrEngine.ts` too),
+and must match the installed version; `ORT_VERSION` in `ocrEngine.ts` too,
+and the `ocr-assets-vN` cache key in `pages.yml` and `release.yml` bumped, or
+CI keeps shipping the old runtime's wasm — missed at first this round, so one
+Pages deploy went out with 1.29's wasm under 1.31's code),
 and DOMPurify 3.5 (security fixes, the 3.4 line has ended) is 4x slower in
 jsdom, so the repeated-headings test counts `Set.has` lookups (75,029 against
 12.5 million when it rescans) and no longer seconds. The suite also runs with
