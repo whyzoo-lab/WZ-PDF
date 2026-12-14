@@ -38,13 +38,29 @@ describe('repeated Markdown headings', () => {
     const small = await renderMarkdown('# a\n\n# a\n\n# a-2\n\n# a\n')
     expect(small.outline.map(h => h.id)).toEqual(['a', 'a-2', 'a-2-2', 'a-3'])
 
-    const many = '# a\n\n'.repeat(20_000)
-    const started = performance.now()
-    const doc = await renderMarkdown(many)
-    expect(doc.outline).toHaveLength(20_000)
-    expect(new Set(doc.outline.map(h => h.id)).size).toBe(20_000)
-    expect(performance.now() - started).toBeLessThan(10_000)
-  })
+    // "Without rescanning" is counted, not timed: every heading asks the set of
+    // taken ids whether its id is free, once when ids are counted per base and
+    // once per earlier heading when numbering starts again from -2 (12.5 million
+    // lookups for 5,000 headings). Seconds measured the sanitizer and the
+    // machine instead — DOMPurify 3.5 is 4x slower in jsdom than 3.4, and a
+    // busy moment doubled any ratio of two timings.
+    const count = 5_000
+    const original = Set.prototype.has
+    let lookups = 0
+    Set.prototype.has = function (this: Set<unknown>, value: unknown) {
+      lookups++
+      return original.call(this, value)
+    }
+    try {
+      const doc = await renderMarkdown('# a\n\n'.repeat(count))
+      expect(doc.outline).toHaveLength(count)
+      expect(new Set(doc.outline.map(h => h.id)).size).toBe(count)
+    } finally {
+      Set.prototype.has = original
+    }
+    // Measured: 75,029 lookups as written, 12,572,529 when it rescans.
+    expect(lookups).toBeLessThan(count * 200)
+  }, 60_000)
 })
 
 describe('mail body to text', () => {

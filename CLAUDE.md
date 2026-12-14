@@ -145,8 +145,25 @@ re-paginated. The script that did it compares 0.8.2 and a candidate installed
 outside the project, in plain Node: load each `rhwp.js` with `initSync`, join
 `getPageTextLayout` runs per document, and diff the character multisets.
 
+**Dependency round, Dec 2026.** Everything was brought to its latest release
+except TypeScript (below) and rhwp (0.9.2 is out; it needs the character
+comparison above before it may replace 0.8.2, and that was not run). Majors
+taken: Electron 45 (Chromium 156), pkijs 4 + asn1js 4, fontkit 3, hucre 1.4,
+pptx-renderer 1.4, jest-dom 8; pdfjs went to 6.5 and onnxruntime to 1.31.
+Checked in the packaged build over CDP with made-up files: a PDF with text
+layer and F5 fullscreen, xlsx, pptx with notes, docx, HWPX, OCR of a picture,
+a 20,000-heading Markdown file (1.8 s to the page). Two things to repeat next
+time: the four `ort-wasm-simd-threaded*` files in `public/ocr/wasm/` must be
+copied again from `node_modules/onnxruntime-web/dist/` (they are gitignored
+and must match the installed version; `ORT_VERSION` in `ocrEngine.ts` too),
+and DOMPurify 3.5 (security fixes, the 3.4 line has ended) is 4x slower in
+jsdom, so the repeated-headings test counts `Set.has` lookups (75,029 against
+12.5 million when it rescans) and no longer seconds. The suite also runs with
+eight workers and a 15 s limit (`vite.config.ts`): one worker per core made
+tests that take 0.3 s alone miss the 5 s default, a different few each run.
+
 **TypeScript stays on 6.0** while typescript-eslint's peer range ends below
-6.1 (8.71.1: `>=4.8.4 <6.1.0`); 7.0 is the rewritten compiler.
+6.1 (8.75.0, checked Dec 2026: `>=4.8.4 <6.1.0`); 7.0 is the rewritten compiler.
 
 **Korean fonts** — rhwp resolves each HWP font through a CSS fallback chain, e.g.
 for 바탕: `"바탕", Batang, 바탕, Nanum Myeongjo, …, Noto Serif KR, …, serif`. On
@@ -419,12 +436,12 @@ wiring). **This viewer is for people who do not have Office**: nothing may be
 cut short with a "see the rest in Excel" — see the spreadsheet section.
 
 Libraries were chosen on last release, maintenance and advisories (Oct 2026):
-**docx-preview 0.4.1** (Apache-2.0) and **hucre 1.2.0** (MIT, zero deps). Not
+**docx-preview 0.4.1** (Apache-2.0) and **hucre 1.4.0** (MIT, zero deps). Not
 SheetJS: the npm build (0.18.5) carries two unpatched HIGH advisories, fixes
 ship only from its own CDN, and the free edition reads no styles. Not exceljs:
 no release since 2023. hucre also reads legacy `.xls` (BIFF5/8 — values and
 merges, no styles), which is why `.xls` is supported and `.doc`/`.ppt` are not.
-**@aiden0z/pptx-renderer 1.3.0** (Apache-2.0) for PowerPoint, picked for the
+**@aiden0z/pptx-renderer 1.4.0** (Apache-2.0) for PowerPoint, picked for the
 visual regression suite it runs against PowerPoint's own output; it bundles
 ECharts/zrender for charts and MPL-2.0 `mtx-decompressor` (see
 THIRD_PARTY_NOTICES). Measured chunks: docx-preview 75 KB + DocxView 5 KB,

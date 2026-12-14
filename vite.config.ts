@@ -87,5 +87,12 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
+    // One worker per core (20 here) starves the tests of each other: since the
+    // Dec 2026 dependency round, tests that take 0.3 s alone ran past the 5 s
+    // default, a different handful each run. Eight workers finish sooner (47 s
+    // against 77 s); the longer limit is for the one in a few runs where a test
+    // that embeds the 4.6 MB Korean font still lands on a busy moment.
+    maxWorkers: 8,
+    testTimeout: 15_000,
   },
 })

@@ -18,8 +18,8 @@
     "@cantoo/pdf-lib": "^2.11.1",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "express": "^5.0.0",
-    "fontkit": "^2.0.4",
-    "hucre": "1.2.0",
+    "fontkit": "^3.0.0",
+    "hucre": "1.4.0",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.3.289"
   },
