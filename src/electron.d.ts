@@ -58,7 +58,7 @@ interface Window {
     /** Theme and reading colours (electron/appearance.ts). */
     appearanceGet?: () => Promise<unknown>
     appearanceSet?: (value: unknown) => Promise<unknown>
-    setTitleBarTheme?: (dark: boolean) => void
+    setTitleBarTheme?: (dark: boolean, dim?: number) => void
 
     /** The name written on comments (electron/commentAuthor.ts). */
     commentAuthorGet?: () => Promise<string>

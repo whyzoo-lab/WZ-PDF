@@ -39,7 +39,7 @@ export function WatermarkConfig({ onConfirm, onCancel }: WatermarkConfigProps) {
     }
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl p-5 shadow-2xl w-full max-w-sm">
         <h2 className="text-lg font-semibold mb-4 text-gray-800">Watermark Settings</h2>
         <div className="flex flex-col gap-4">

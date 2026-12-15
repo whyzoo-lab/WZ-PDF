@@ -21,7 +21,7 @@ export function OptimizeDialog({ size, busy, onRun, onCancel }: {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [busy, onCancel])
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="wz-optimize-title" className="w-full max-w-sm rounded-xl bg-gray-800 p-5 text-gray-100 shadow-2xl ring-1 ring-white/10">
         <h2 id="wz-optimize-title" className="text-sm font-semibold">{t('optimize.title')}</h2>
         <p className="mt-1 text-xs text-gray-400 break-keep">{t('optimize.body', { size: formatSize(size) })}</p>

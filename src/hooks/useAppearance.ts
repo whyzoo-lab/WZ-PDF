@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { canPersistOverride } from '../i18n'
+import { startTitleBar, type TitleBar } from '../services/titleBarDim'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 export type ReadingColors = 'normal' | 'sepia' | 'night'
@@ -43,8 +44,17 @@ function applyToDocument(a: Appearance): void {
   root.classList.toggle('dark', dark)
   if (a.reading === 'normal') root.removeAttribute('data-reading')
   else root.setAttribute('data-reading', a.reading)
-  // The window's own buttons sit on the title bar; their colours follow.
-  window.electronAPI?.setTitleBarTheme?.(dark)
+  // The window's own buttons sit on the title bar; their colours follow —
+  // and darken with any dialog's backdrop (services/titleBarDim).
+  titleBar()?.setDark(dark)
+}
+
+let titleBarState: TitleBar | null = null
+function titleBar(): TitleBar | null {
+  const send = window.electronAPI?.setTitleBarTheme
+  if (!send) return null
+  titleBarState ??= startTitleBar((dark, dim) => send(dark, dim))
+  return titleBarState
 }
 
 export function useAppearance(): [Appearance, (next: Appearance) => void] {

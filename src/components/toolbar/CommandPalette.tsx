@@ -47,7 +47,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   }
 
   return (
-    <div className="no-print fixed inset-0 z-[90] flex justify-center bg-black/20 px-4 pt-[12vh]">
+    <div data-wz-dim="0.2" className="no-print fixed inset-0 z-[90] flex justify-center bg-black/20 px-4 pt-[12vh]">
       <div
         ref={boxRef}
         role="dialog"

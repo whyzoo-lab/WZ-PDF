@@ -79,7 +79,7 @@ export function SignDialog({ busy, error, onSign, onCancel }: {
   }, [onCancel])
   const field = 'wz-compact-input w-full rounded bg-gray-900 px-2 py-1.5 text-xs text-gray-100 outline-none ring-1 ring-white/10 focus:ring-blue-500'
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <form role="dialog" aria-modal="true" aria-labelledby="wz-sign-title"
         className="w-full max-w-sm rounded-xl bg-gray-800 p-5 text-gray-100 shadow-2xl ring-1 ring-white/10"
         onSubmit={e => { e.preventDefault(); if (file) onSign({ file, password, reason, location, visible }) }}>

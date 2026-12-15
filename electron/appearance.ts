@@ -30,7 +30,20 @@ export function writeAppearance(userData: string, value: unknown): StoredAppeara
   return clean
 }
 
-/** The title bar's colour (--wz-canvas) and the window buttons' symbols, per theme. */
-export function titleBarColors(dark: boolean): { color: string; symbolColor: string } {
-  return dark ? { color: '#2a2c31', symbolColor: '#e5e7eb' } : { color: '#e6e7ea', symbolColor: '#374151' }
+function darken(hex: string, dim: number): string {
+  const k = 1 - dim
+  return '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * The title bar's colour (--wz-canvas) and the window buttons' symbols, per
+ * theme. `dim` is how dark a dialog's backdrop makes the window (black at
+ * that opacity): the backdrop is page content and cannot cover the buttons,
+ * which Windows draws, so they are darkened to match — left alone they sat
+ * bright on top of a dimmed window.
+ */
+export function titleBarColors(dark: boolean, dim = 0): { color: string; symbolColor: string } {
+  const d = Number.isFinite(dim) ? Math.min(1, Math.max(0, dim)) : 0
+  const base = dark ? { color: '#2a2c31', symbolColor: '#e5e7eb' } : { color: '#e6e7ea', symbolColor: '#374151' }
+  return d === 0 ? base : { color: darken(base.color, d), symbolColor: darken(base.symbolColor, d) }
 }

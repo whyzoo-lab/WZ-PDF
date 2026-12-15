@@ -57,7 +57,7 @@ export function SignaturePad({ onConfirm, onCancel }: SignaturePadProps) {
 
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl p-5 shadow-2xl w-full max-w-md">
         <h2 className="text-lg font-semibold mb-3 text-gray-800">Draw Signature</h2>
         <canvas

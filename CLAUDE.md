@@ -1149,7 +1149,11 @@ colours normal / sepia / night (`data-reading` on `<html>`). Dark darkens
 `--wz-canvas` (title bar, page background) but keeps pages white, as PdfCraft
 does; the main process repaints the window buttons to match
 (`appearance:titlebar` → `setTitleBarOverlay`, and `titleBarColors(startsDark())`
-at window creation). Reading colours are a CSS filter on the **page raster
+at window creation). A dialog's backdrop cannot cover those buttons (Windows
+draws them), so they sat bright over a dimmed window: every backdrop carries
+`data-wz-dim="<opacity>"` and `services/titleBarDim.ts` darkens the buttons
+by that much while one is open (`titleBarColors(dark, dim)`). A full-height
+dialog leaves the top 32 px free (print preview `pt-10`). Reading colours are a CSS filter on the **page raster
 only** — the first canvas of each page's Konva stage — so stamps, signatures
 and markup on their own layers keep their colours; Markdown and mail pages
 (`data-wz-reading-surface`) are filtered whole; never in print. Stored in

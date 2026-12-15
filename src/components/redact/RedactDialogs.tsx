@@ -29,7 +29,7 @@ export function RedactApplyDialog({ marks, pages, busy, onApply, onCancel }: {
   const [removeHidden, setRemoveHidden] = useState(true)
   useEscape(onCancel)
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div role="alertdialog" aria-modal="true" aria-labelledby="wz-redact-title" className={SHELL}>
         <h2 id="wz-redact-title" className="text-sm font-semibold">{t('redact.applyTitle')}</h2>
         <p className="mt-2 text-xs leading-relaxed text-gray-300 break-keep">{t('redact.applyBody', { n: marks, pages })}</p>
@@ -81,7 +81,7 @@ export function RedactFindDialog({ onSearch, onMark, onCancel }: {
   const chosen = (found ?? []).filter((_, i) => !skip.has(i))
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="wz-redact-find-title" className={`${SHELL} flex max-h-[85vh] flex-col`}>
         <h2 id="wz-redact-find-title" className="text-sm font-semibold">{t('redact.findTitle')}</h2>
         <p className="mt-1 text-xs text-gray-400 break-keep">{t('redact.findBody')}</p>

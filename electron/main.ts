@@ -790,11 +790,12 @@ ipcMain.handle('appearance:set', async (event, value: unknown) => {
   assertTrustedIpcSender(event)
   return writeAppearance(app.getPath('userData'), value)
 })
-ipcMain.on('appearance:titlebar', (event, dark: unknown) => {
+ipcMain.on('appearance:titlebar', (event, dark: unknown, dim: unknown) => {
   try { assertTrustedIpcSender(event as unknown as IpcMainInvokeEvent) } catch { return }
   const win = BrowserWindow.fromWebContents(event.sender)
   if (!win || process.platform === 'darwin') return
-  try { win.setTitleBarOverlay({ ...titleBarColors(dark === true), height: 32 }) } catch { /* no overlay */ }
+  const amount = typeof dim === 'number' ? dim : 0
+  try { win.setTitleBarOverlay({ ...titleBarColors(dark === true, amount), height: 32 }) } catch { /* no overlay */ }
 })
 
 // ── The name written on comments ────────────────────────────────────────────

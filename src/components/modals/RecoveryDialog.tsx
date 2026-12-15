@@ -41,7 +41,7 @@ export function RecoveryDialog({ items, onRecover, onDiscardAll, onLater }: {
   }, [onLater])
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+    <div data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
       <div
         role="alertdialog"
         aria-modal="true"

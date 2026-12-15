@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   /** Theme and reading colours (electron/appearance.ts). */
   appearanceGet: (): Promise<unknown> => ipcRenderer.invoke('appearance:get'),
   appearanceSet: (value: unknown): Promise<unknown> => ipcRenderer.invoke('appearance:set', value),
-  setTitleBarTheme: (dark: boolean): void => ipcRenderer.send('appearance:titlebar', dark),
+  setTitleBarTheme: (dark: boolean, dim = 0): void => ipcRenderer.send('appearance:titlebar', dark, dim),
 
   /** The name written on comments (electron/commentAuthor.ts). */
   commentAuthorGet: (): Promise<string> => ipcRenderer.invoke('comment-author:get'),

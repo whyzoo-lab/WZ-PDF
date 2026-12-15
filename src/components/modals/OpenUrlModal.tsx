@@ -20,6 +20,7 @@ export function OpenUrlModal({ loading, onSubmit, onCancel }: OpenUrlModalProps)
 
   return (
     <div
+      data-wz-dim="0.6"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onMouseDown={e => { if (e.target === e.currentTarget && !loading) onCancel() }}
     >

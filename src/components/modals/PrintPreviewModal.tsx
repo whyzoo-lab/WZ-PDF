@@ -59,7 +59,10 @@ export function PrintPreviewModal({ pages, onConfirm, onCancel }: PrintPreviewMo
       role="dialog"
       aria-modal="true"
       aria-label={t('print.previewTitle')}
-      className="no-print fixed inset-0 z-[110] flex flex-col bg-black/60 p-4"
+      data-wz-dim="0.6"
+      // pt-10: the card starts below the 32 px row the window buttons sit
+      // in; with p-4 its top right corner lay under them.
+      className="no-print fixed inset-0 z-[110] flex flex-col bg-black/60 p-4 pt-10"
       onMouseDown={e => { if (e.target === e.currentTarget) onCancel() }}
     >
       <div className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
