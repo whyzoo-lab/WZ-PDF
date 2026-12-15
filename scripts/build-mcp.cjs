@@ -70,6 +70,53 @@ function copyPdfjs() {
   }
 }
 
+/**
+ * Data files a dependency reads from beside itself at run time
+ * (`readFileSync(new URL('./x', import.meta.url))`), which a bundle does not
+ * carry: copied beside the bundle, where `import.meta.url` now points.
+ *
+ * unicode-properties 2 (through fontkit 3) reads its trie this way under
+ * Node. 1.29.16 and 1.29.17 shipped without it, and the server died on import
+ * with ENOENT data.trie.
+ */
+const RUNTIME_FILES = [
+  ['unicode-properties', 'data.trie'],
+]
+
+function copyRuntimeFiles() {
+  for (const [pkg, file] of RUNTIME_FILES) {
+    const src = path.join(MCP, 'node_modules', pkg, file)
+    if (!fs.existsSync(src)) throw new Error(`runtime file missing: ${src}`)
+    fs.copyFileSync(src, path.join(OUT, file))
+  }
+}
+
+/** Every `new URL('./…', import.meta.url)` in the bundle must name a file beside it. */
+function checkRuntimeFiles() {
+  const code = fs.readFileSync(path.join(OUT, 'wz-pdf-mcp.mjs'), 'utf8')
+  const missing = [...code.matchAll(/new URL\(\s*["'`](\.\/[^"'`]+)["'`]\s*,\s*import\.meta\.url\s*\)/g)]
+    .map(m => m[1])
+    .filter(rel => !fs.existsSync(path.join(OUT, rel)))
+  if (missing.length) {
+    throw new Error(`the bundle reads files that are not shipped beside it: ${[...new Set(missing)].join(', ')} — add them to RUNTIME_FILES`)
+  }
+}
+
+/** Start the bundle and ask it to initialize: a server that dies on import fails the build. */
+function checkStarts() {
+  const { spawnSync } = require('child_process')
+  const init = JSON.stringify({
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'build-mcp', version: '1' } },
+  })
+  const r = spawnSync(process.execPath, [path.join(OUT, 'wz-pdf-mcp.mjs')], {
+    input: `${init}\n`, encoding: 'utf8', timeout: 30000,
+  })
+  if (!/"id"\s*:\s*1/.test(r.stdout ?? '') || !/"serverInfo"/.test(r.stdout ?? '')) {
+    throw new Error(`the bundled server did not answer initialize:\n${(r.stderr || r.stdout || String(r.error)).slice(0, 2000)}`)
+  }
+}
+
 function totalSize(dir) {
   let bytes = 0
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -85,6 +132,9 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true })
   await bundle()
   copyPdfjs()
+  copyRuntimeFiles()
+  checkRuntimeFiles()
+  checkStarts()
   console.log(`[build-mcp] MCP server bundled (${(totalSize(OUT) / 1048576).toFixed(1)} MB)`)
 }
 
