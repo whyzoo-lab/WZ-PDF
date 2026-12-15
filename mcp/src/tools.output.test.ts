@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -58,6 +58,33 @@ describe('where tools may write', () => {
     const started = performance.now()
     await callTool('pdf_split', { file: input, outputDir: dir, ranges: '1-99999999999', overwrite: true })
     expect(performance.now() - started).toBeLessThan(5000)
+  })
+
+  it('takes split ranges as a list as well as a string', async () => {
+    const out = join(dir, 'list')
+    const text = await callTool('pdf_split', { file: input, outputDir: out, ranges: ['1', 1, '1-1'], overwrite: true })
+    expect(text).toMatch(/Wrote 3 file/)
+  })
+
+  it('says what ranges should look like when given something else', async () => {
+    await expect(callTool('pdf_split', { file: input, outputDir: dir, ranges: { from: 1 } })).rejects.toThrow(/ranges must be/)
+  })
+
+  it('creates the split output folder when it does not exist', async () => {
+    const out = join(dir, 'new-folder', 'nested')
+    const text = await callTool('pdf_split', { file: input, outputDir: out })
+    expect(text).toMatch(/Wrote 1 file/)
+    expect((await readFile(join(out, 'in_p1.pdf'))).subarray(0, 5).toString()).toBe('%PDF-')
+  })
+
+  it('creates no folder for a split that fails', async () => {
+    const out = join(dir, 'never-made')
+    await expect(callTool('pdf_split', { file: input, outputDir: out, ranges: 'x-y' })).rejects.toThrow(/invalid range/)
+    await expect(readdir(out)).rejects.toThrow(/ENOENT/)
+  })
+
+  it.runIf(process.platform === 'win32')('refuses a network folder for split output', async () => {
+    await expect(callTool('pdf_split', { file: input, outputDir: '\\\\wz-no-such-host.invalid\\share\\out' })).rejects.toThrow(/UNC/)
   })
 
   it('advertises overwrite on every tool that writes', () => {

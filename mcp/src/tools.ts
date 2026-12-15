@@ -10,7 +10,7 @@
  * Claude to relay to the user.
  */
 
-import { readFile, writeFile, realpath, stat, mkdtemp, rm } from 'node:fs/promises'
+import { readFile, writeFile, realpath, stat, mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { realpathSync } from 'node:fs'
 import { resolve, basename, dirname, extname, join } from 'node:path'
@@ -449,12 +449,55 @@ async function pdfAddTextOverlay(args: {
 
 // ── Tool: pdf_split ─────────────────────────────────────────────────────────
 
+/**
+ * Split ranges as given: "1-3,5", or a list of such parts (["1-3", 5]) —
+ * agents pass both, and a list used to fail with "split is not a function".
+ */
+function rangeText(ranges: unknown): string | undefined {
+  if (ranges === undefined || ranges === null || ranges === '') return undefined
+  if (typeof ranges === 'string') return ranges
+  if (typeof ranges === 'number') return String(ranges)
+  if (Array.isArray(ranges) && ranges.every(r => typeof r === 'string' || typeof r === 'number')) return ranges.join(',')
+  throw new Error('ranges must be a string like "1-3,5,10-12" or a list of such parts')
+}
+
+/**
+ * Make an output folder, checked as an output file is: the sandbox and the
+ * UNC rule apply to the folder and to the nearest folder that already exists
+ * (a link there may point elsewhere). Returns the folder's real path.
+ */
+async function ensureOutputDir(dir: string): Promise<string> {
+  const abs = lexicalSafePath(dir)
+  if (process.platform === 'win32' && abs.slice(2).includes(':')) throw new Error(`invalid output folder: ${dir}`)
+  let existing = abs
+  for (;;) {
+    try {
+      const real = await realpath(existing)
+      assertInsideSandbox(real, dir)
+      assertLocalPath(real, dir)
+      if (!(await stat(real)).isDirectory()) throw new Error(`not a folder: ${dir}`)
+      break
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      const up = dirname(existing)
+      if (up === existing) throw error
+      existing = up
+    }
+  }
+  if (existing !== abs) await mkdir(abs, { recursive: true })
+  const real = await realpath(abs)
+  assertInsideSandbox(real, dir)
+  assertLocalPath(real, dir)
+  return real
+}
+
 async function pdfSplit(args: {
   file: string
   outputDir: string
   overwrite?: boolean
-  ranges?: string // "1-3,5,10-12" — if omitted, splits each page into its own file
+  ranges?: unknown // "1-3,5,10-12" or ["1-3", 5] — if omitted, splits each page into its own file
 }): Promise<string> {
+  const rangeSpec = rangeText(args.ranges)
   const { doc } = await loadPdf(args.file)
   const total = doc.getPageCount()
   const base = basename(args.file, '.pdf')
@@ -462,12 +505,12 @@ async function pdfSplit(args: {
   type Range = { name: string; pages: number[] }
   const ranges: Range[] = []
 
-  if (!args.ranges) {
+  if (!rangeSpec) {
     for (let p = 1; p <= total; p++) {
       ranges.push({ name: `${base}_p${p}.pdf`, pages: [p] })
     }
   } else {
-    const parts = args.ranges
+    const parts = rangeSpec
       .split(',')
       .map(s => s.trim())
       .filter(Boolean)
@@ -486,6 +529,8 @@ async function pdfSplit(args: {
     }
   }
 
+  // Only once the ranges are known to be good: a failed call leaves no folder.
+  const outputDir = await ensureOutputDir(args.outputDir)
   const written: string[] = []
   for (const r of ranges) {
     const out = await PDFDocument.create()
@@ -495,7 +540,7 @@ async function pdfSplit(args: {
     )
     copied.forEach(p => out.addPage(p))
     const bytes = await out.save()
-    const path = await resolveOutputPath(`${args.outputDir}/${r.name}`, args.overwrite === true)
+    const path = await resolveOutputPath(join(outputDir, r.name), args.overwrite === true)
     await writeFile(path, bytes)
     written.push(path)
   }
@@ -683,10 +728,10 @@ export const tools = [
       type: 'object',
       properties: {
         file: { type: 'string' },
-        outputDir: { type: 'string', description: 'Existing directory to write output PDFs to.' },
+        outputDir: { type: 'string', description: 'Folder to write the output PDFs to; created if it does not exist.' },
         ranges: {
           type: 'string',
-          description: 'Comma-separated ranges, e.g. "1-3,5,10-12". Omit to split per page.',
+          description: 'Comma-separated ranges, e.g. "1-3,5,10-12" (a list of parts such as ["1-3", "5"] works too). Omit to split per page.',
         },
       },
       required: ['file', 'outputDir'],
