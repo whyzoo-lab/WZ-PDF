@@ -868,6 +868,11 @@ landscape when the sheet is wider than portrait — and a large sheet in
   shapes and, for text jobs, `pageRanges`; picture jobs mount only the chosen
   pages and add `@page { size: portrait|landscape }`. Only those two values
   cross IPC (`printPageOptions`). The web build keeps `window.print()`.
+  **The Windows 11 dialog's Korean orientation labels are swapped**: the
+  tall-page icon reads 가로 인쇄 and the wide one 세로 인쇄 (seen Dec 2026).
+  A portrait document opens on the tall icon and prints portrait; only the
+  word is wrong, and it is Windows' text, not ours. The 1.29.14 report of
+  "a portrait file came up as 가로" may have been this all along.
 - **printToPDF paints `@page` margins with the window's background**, the
   dark `#111827` of `app.html`, not the document's: Markdown, mail and sheet
   PDFs (which have margins) came out framed in black. `withPrintLayout` adds
