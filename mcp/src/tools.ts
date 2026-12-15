@@ -196,9 +196,17 @@ async function loadPdf(file: string): Promise<{ doc: PDFDocument; bytes: Uint8Ar
   return { doc, bytes }
 }
 
+/**
+ * pdf-lib yields to a timer every 50 objects by default, to keep a page's UI
+ * responsive. A server has no UI, and on Windows each yield costs ~10 ms: a
+ * split page of a font-heavy PDF (~7,000 objects) took 1.6 s to save, 0.2 s
+ * of it work. Same bytes either way.
+ */
+const SAVE_OPTIONS = { objectsPerTick: Infinity }
+
 async function savePdf(doc: PDFDocument, out: string, overwrite?: boolean): Promise<string> {
   const abs = await resolveOutputPath(out, overwrite === true)
-  const bytes = await doc.save()
+  const bytes = await doc.save(SAVE_OPTIONS)
   await writeFile(abs, bytes)
   return abs
 }
@@ -539,7 +547,7 @@ async function pdfSplit(args: {
       r.pages.map(p => p - 1),
     )
     copied.forEach(p => out.addPage(p))
-    const bytes = await out.save()
+    const bytes = await out.save(SAVE_OPTIONS)
     const path = await resolveOutputPath(join(outputDir, r.name), args.overwrite === true)
     await writeFile(path, bytes)
     written.push(path)

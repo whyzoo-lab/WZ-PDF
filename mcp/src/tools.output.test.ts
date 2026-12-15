@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { callTool, tools } from './tools.js'
 
@@ -85,6 +85,19 @@ describe('where tools may write', () => {
 
   it.runIf(process.platform === 'win32')('refuses a network folder for split output', async () => {
     await expect(callTool('pdf_split', { file: input, outputDir: '\\\\wz-no-such-host.invalid\\share\\out' })).rejects.toThrow(/UNC/)
+  })
+
+  // pdf-lib yields to a timer every 50 objects unless told otherwise; on
+  // Windows each yield is ~10 ms, and a split page of a font-heavy PDF has
+  // ~7,000 objects: 1.6 s a file, of which 0.2 s is the work.
+  it('saves without yielding to a timer between objects', async () => {
+    const save = vi.spyOn(PDFDocument.prototype, 'save')
+    try {
+      await callTool('pdf_split', { file: input, outputDir: join(dir, 'tick'), overwrite: true })
+      await callTool('pdf_insert_blank', { file: input, output: join(dir, 'tick.pdf'), afterPage: 0, overwrite: true })
+      expect(save.mock.calls.length).toBe(2)
+      for (const [opts] of save.mock.calls) expect(opts).toMatchObject({ objectsPerTick: Infinity })
+    } finally { save.mockRestore() }
   })
 
   it('advertises overwrite on every tool that writes', () => {
