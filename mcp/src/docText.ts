@@ -18,8 +18,9 @@ import { readXlsx, readXls } from 'hucre/xlsx'
 import { readOds } from 'hucre/ods'
 import { parseCsv } from 'hucre/csv'
 import { formatValue } from 'hucre'
-import type { Cell, CellValue, Sheet } from 'hucre'
+import type { Cell, CellImage, CellValue, Sheet } from 'hucre'
 import { parseEml } from '../../src/services/emlParser.js'
+import { cellPictureFinder } from '../../src/services/cellPicture.js'
 import {
   decodeEntities, joinPart, ooxmlText, pptxText, relsMap, tidyLines, zipText, type SlideText,
 } from '../../src/services/ooxmlText.js'
@@ -162,8 +163,28 @@ export interface SheetText {
   rowCount: number
   /** The sheet continues past what was read. */
   more: boolean
-  /** Tab-separated, one line per row. */
+  /** Tab-separated, one line per row; a picture cell reads PICTURE_CELL. */
   text: string
+  /** Pictures placed in cells of the rows read, in reading order. */
+  pictures: CellPicture[]
+}
+
+/** What a cell holding a picture (Excel "Place in Cell", WPS DISPIMG) reads as. */
+export const PICTURE_CELL = '[picture]'
+
+export interface CellPicture {
+  /** A1 address, e.g. "B2". */
+  cell: string
+  /** Same for every cell showing the same picture, so it is read once. */
+  key: string
+  bytes: Uint8Array
+}
+
+/** Column index (0-based) → letters: 0 → A, 27 → AB. */
+function columnName(c: number): string {
+  let s = ''
+  for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
 }
 
 function cellText(value: CellValue | undefined, cell: Cell | undefined): string {
@@ -195,15 +216,20 @@ export async function sheetText(bytes: Uint8Array, name: string, range: SheetRan
   // more: a 215,897-row export need not be read whole for its first page.
   const readRows = start - 1 + count + 1
   let sheets: Sheet[]
+  let cellImages: CellImage[] | undefined
   if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0])) {
-    sheets = name.toLowerCase().endsWith('.xls')
-      ? (await readXls(bytes)).sheets
-      : (await readXlsx(bytes, { readStyles: true, maxRows: readRows })).sheets
+    const book = name.toLowerCase().endsWith('.xls')
+      ? await readXls(bytes)
+      : await readXlsx(bytes, { readStyles: true, maxRows: readRows })
+    sheets = book.sheets
+    cellImages = book.cellImages
   } else if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
     const head = Buffer.from(bytes.subarray(0, 256)).toString('latin1')
-    sheets = head.includes('opendocument.spreadsheet')
-      ? (await readOds(bytes, { readStyles: true, maxRows: readRows })).sheets
-      : (await readXlsx(bytes, { readStyles: true, maxRows: readRows })).sheets
+    const book = head.includes('opendocument.spreadsheet')
+      ? await readOds(bytes, { readStyles: true, maxRows: readRows })
+      : await readXlsx(bytes, { readStyles: true, maxRows: readRows })
+    sheets = book.sheets
+    cellImages = book.cellImages
   } else {
     // TSV: tabs, PSV: pipes — named rather than detected (their text may hold commas).
     const delimiter = /\.tsv$/i.test(name) ? '\t' : /\.psv$/i.test(name) ? '|' : undefined
@@ -218,16 +244,42 @@ export async function sheetText(bytes: Uint8Array, name: string, range: SheetRan
     throw new Error(`no sheet ${JSON.stringify(range.sheet)}; sheets: ${sheets.map(s => s.name).join(', ')}`)
   }
 
+  const pictureOf = cellPictureFinder({ cellImages })
   return picked.map(sheet => {
     const rows = sheet.rows ?? []
-    // Trailing empty rows are layout, not data.
+    // Cells holding a picture, by row: read as PICTURE_CELL, never as the
+    // #VALUE! or DISPIMG formula left in them.
+    const pictureRows = new Map<number, Map<number, CellImage>>()
+    if (cellImages?.length) {
+      for (const [key, cell] of sheet.cells ?? []) {
+        const img = pictureOf(cell)
+        if (!img) continue
+        const [r, c] = key.split(',').map(Number)
+        let row = pictureRows.get(r)
+        if (!row) pictureRows.set(r, row = new Map())
+        row.set(c, img)
+      }
+    }
+    // Trailing empty rows are layout, not data; a row holding a picture is data.
     let last = rows.length
-    while (last > 0 && rows[last - 1].every(v => v === null || v === '')) last--
+    for (const r of pictureRows.keys()) last = Math.max(last, Math.min(r + 1, readRows))
+    while (last > 0 && !pictureRows.has(last - 1) && (rows[last - 1] ?? []).every(v => v === null || v === '')) last--
     const from = start - 1
     const to = Math.min(last, from + count)
     const lines: string[] = []
+    const pictures: CellPicture[] = []
     for (let r = from; r < to; r++) {
-      lines.push(rows[r].map((v, c) => cellText(v, sheet.cells?.get(`${r},${c}`))).join('\t').replace(/\t+$/, ''))
+      const inRow = pictureRows.get(r)
+      const values = [...(rows[r] ?? [])]
+      if (inRow) for (const c of inRow.keys()) while (values.length <= c) values.push(null)
+      lines.push(values.map((v, c) => {
+        const img = inRow?.get(c)
+        if (img) {
+          pictures.push({ cell: `${columnName(c)}${r + 1}`, key: `cell-picture:${img.id}`, bytes: img.data })
+          return PICTURE_CELL
+        }
+        return cellText(v, sheet.cells?.get(`${r},${c}`))
+      }).join('\t').replace(/\t+$/, ''))
     }
     return {
       name: sheet.name,
@@ -237,6 +289,7 @@ export async function sheetText(bytes: Uint8Array, name: string, range: SheetRan
       rowCount: last,
       more: last > to,
       text: lines.join('\n'),
+      pictures,
     }
   })
 }

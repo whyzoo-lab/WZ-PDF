@@ -21,6 +21,7 @@ import type {
   BorderSide, Cell, CellImage, CellStyle, CellValue, Color, FontStyle, Sheet, Workbook,
 } from 'hucre'
 import { escapeHtml, toBase64 } from '../utils/text'
+import { cellPictureFinder } from './cellPicture'
 import { decodeTextOffThread } from './textDecode'
 import {
   CELL_TEXT_INSET, colWidthPx, defaultColPx, FIT_MAX_DIGITS, fitColumnWidths, fitNumber, maxDigitWidth,
@@ -309,15 +310,6 @@ const PICTURE_TYPES: Record<string, string> = {
   png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
 }
 
-/**
- * The picture id in a WPS Office `=DISPIMG("<id>",1)` formula. The id is
- * bounded so a hostile formula cannot make this scan long.
- */
-function dispimgId(formula: string | undefined): string | undefined {
-  if (!formula || formula.length > 1000) return undefined
-  return /DISPIMG\(\s*"([^"]{1,200})"/i.exec(formula)?.[1]
-}
-
 /** Pixels from one row/column to another, counting only the visible ones. */
 function spanPx(visible: number[], from: number, to: number, size: (i: number) => number): number {
   return visible.filter(i => i >= from && i < to).reduce((sum, i) => sum + size(i), 0)
@@ -367,16 +359,10 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
   // (profiled in the app) — and as much garbage for the GC.
   const cellAt = (r: number, c: number) => (cells.size === 0 ? undefined : cells.get(`${r},${c}`))
 
-  // ── Pictures placed in a cell ──
-  // Excel's "Place in Cell" leaves #VALUE! in the cell and the picture in its
-  // rich data parts; hucre reads it as an empty cell naming the picture
-  // (`cellImage`). WPS Office writes =DISPIMG("<id>",1) instead, its picture
-  // listed under that id. Both pictures are in `workbook.cellImages`.
-  const cellImages = new Map((workbook.cellImages ?? []).map(img => [img.id, img]))
+  // ── Pictures placed in a cell (Excel "Place in Cell", WPS DISPIMG) ──
+  const findPicture = cellPictureFinder(workbook)
   const pictureOf = (cell: Cell | undefined): CellImage | undefined => {
-    if (!cell || cellImages.size === 0) return undefined
-    const id = cell.cellImage ?? dispimgId(cell.formula)
-    const img = id === undefined ? undefined : cellImages.get(id)
+    const img = findPicture(cell)
     return img && PICTURE_TYPES[img.type] ? img : undefined
   }
   const pictureSrc = new Map<string, string>()   // id → data URL, encoded once

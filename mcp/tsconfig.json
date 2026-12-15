@@ -22,7 +22,7 @@
     // time dist/src/services/ resolves upward to mcp/node_modules anyway.
     "paths": { "jszip": ["./node_modules/jszip"] }
   },
-  "include": ["src/**/*", "../src/services/emlParser.ts", "../src/services/ooxmlText.ts"],
+  "include": ["src/**/*", "../src/services/emlParser.ts", "../src/services/ooxmlText.ts", "../src/services/cellPicture.ts"],
   // Tests run from source through the repo-root vitest; compiling them into
   // dist/ would ship vitest imports in the published server.
   "exclude": ["src/**/*.test.ts"]

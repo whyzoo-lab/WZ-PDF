@@ -27,7 +27,7 @@ import { convertHwpToPdf, convertToPdf, pdfNameFor } from './hwp.js'
 import JSZip from 'jszip'
 import { inflateBounded } from '../../src/services/ooxmlText.js'
 import {
-  DOCUMENT_EXTS, detectFormat, docxText, emlPictures, emlText, decodeText, pptxText, sheetPictures, sheetText,
+  DOCUMENT_EXTS, PICTURE_CELL, detectFormat, docxText, emlPictures, emlText, decodeText, pptxText, sheetPictures, sheetText,
   type DocFormat, type SheetText,
 } from './docText.js'
 import {
@@ -1053,17 +1053,38 @@ async function docGetText(args: Record<string, unknown>): Promise<string> {
         startRow: typeof args.startRow === 'number' ? args.startRow : undefined,
         maxRows: typeof args.maxRows === 'number' ? args.maxRows : undefined,
       })
-      // A sheet's pictures follow its first rows, once — not every window of them.
+      // 'auto' reads a sheet's pictures only when it has no text of its own
+      // (a picture cell's PICTURE_CELL mark is not text); 'images', always.
+      const wanted = (s: SheetText) => mode === 'images' || (mode === 'auto' && !s.text.split(PICTURE_CELL).join('').trim())
+      // Pictures drawn over a sheet follow its first rows, once — not every
+      // window of them. Pictures placed in cells follow the rows they are in.
       const placed = mode === 'off' ? new Map<string, string[]>() : await sheetPictures(bytes)
-      const partsOf = (s: SheetText) => (s.fromRow <= 1 && (mode === 'images' || !s.text) ? placed.get(s.name) ?? [] : [])
-      const read = await picturesText(await zipPictures(bytes, [...new Set(sheets.flatMap(partsOf))]))
+      const partsOf = (s: SheetText) => (s.fromRow <= 1 && wanted(s) ? placed.get(s.name) ?? [] : [])
+      const inCells = new Map<string, Picture>()
+      for (const s of sheets.filter(wanted)) {
+        for (const p of s.pictures) {
+          // Over the size limit: sent empty, so it is counted as not read.
+          if (!inCells.has(p.key)) inCells.set(p.key, { key: p.key, bytes: p.bytes.length <= MAX_PICTURE_BYTES ? p.bytes : new Uint8Array() })
+        }
+      }
+      const read = await picturesText([
+        ...await zipPictures(bytes, [...new Set(sheets.flatMap(partsOf))]),
+        ...inCells.values(),
+      ])
       const body = sheets.map(s => {
         const total = `${s.rowCount}${s.more ? '+' : ''}`
         const span = s.toRow ? `rows ${s.fromRow}-${s.toRow} of ${total}` : `no rows in range (${total} rows)`
         const next = s.more ? `\n(more rows follow: call again with startRow ${s.toRow + 1})` : ''
         const pictures = partsOf(s).map(part => read.text.get(part)).filter(l => l?.length)
           .map(lines => `\n${pictureBlock(lines!)}`).join('')
-        return `── Sheet "${s.name}"${s.hidden ? ' (hidden)' : ''}, ${span} ──\n${s.text}${pictures}${next}`
+        // One block per picture, naming every cell of this sheet it is in.
+        const cellsOf = new Map<string, string[]>()
+        if (wanted(s)) for (const p of s.pictures) cellsOf.set(p.key, [...cellsOf.get(p.key) ?? [], p.cell])
+        const cellPictures = [...cellsOf].map(([key, cells]) => {
+          const lines = read.text.get(key)
+          return lines?.length ? `\n${pictureBlock(lines, `picture in ${cells.length > 1 ? 'cells' : 'cell'} ${cells.join(', ')}`)}` : ''
+        }).join('')
+        return `── Sheet "${s.name}"${s.hidden ? ' (hidden)' : ''}, ${span} ──\n${s.text}${pictures}${cellPictures}${next}`
       }).join('\n\n')
       return withNotes(body, read.notes)
     }

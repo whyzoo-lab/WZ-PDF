@@ -533,8 +533,8 @@ Things that had to be decided rather than drawn:
   drawn inside their cell, fitted with `object-fit: contain` and laid over it
   so the row keeps its height; the cell's leftover `#VALUE!` or formula text
   is never shown, found or read aloud. `sheetCellPictures.test.ts` builds both
-  kinds of file the way Excel and WPS write them. MCP's `sheetPictures` (OCR)
-  does not collect them yet.
+  kinds of file the way Excel and WPS write them. Which cell holds which
+  picture is `services/cellPicture.ts`, shared with the MCP server's OCR.
 - CSV is shown **as written** (`typeInference: false` — "007" stays "007"),
   decoded as UTF-8 with a strict decoder and CP949 as the fallback, which is
   what Korean Excel writes. Numeric-looking CSV text is right-aligned.
@@ -2666,6 +2666,14 @@ a time.
   as pictures. Markers are a private-use character (`PictureMarks`; a control
   character trips `no-control-regex`), one per part — Word's AlternateContent
   draws the same picture twice. EMF/WMF/SVG are skipped (`pictureExtension`).
+- **Pictures placed in a cell** (Excel "Place in Cell", WPS DISPIMG) come
+  from `sheetText` itself, which already has the workbook: the cell reads
+  `[picture]` (`PICTURE_CELL`), and `SheetText.pictures` holds each with its
+  A1 address — only for the rows read, so they page with `startRow`. Which
+  cell holds which picture is `src/services/cellPicture.ts`, shared with the
+  sheet view. One picture in several cells is read once and its block names
+  every cell. `cellPictures.test.ts`; checked through the shipped bundle on
+  the packaged app (both kinds recognized, ~6 s).
 - `auto` never starts the app for a document that has text: a text PDF, a Word
   file with pictures, a deck whose slides all have text cost nothing extra.
 - No app (`WZPDF_APP` wrong, dev checkout) costs only the OCR: the document's
@@ -2685,7 +2693,7 @@ output with a colon past the drive letter: `thesis.docx:a.pdf` ends in `.pdf`
 and writes a hidden NTFS stream onto `thesis.docx`.
 
 **Shipping it.** `scripts/build-mcp.cjs` bundles the server with esbuild into
-`build/mcp/`, which electron-builder copies to `<install>/resources/mcp/`. Two
+`build/mcp/`, which electron-builder copies to `<install>/resources/mcp/`. Three
 things about that bundle:
 
 - **pdfjs is deliberately external.** `pdfjs-dist/legacy/build/pdf.mjs` evaluates
@@ -2694,6 +2702,14 @@ things about that bundle:
   with `DOMMatrix is not defined`. Left external and loaded by Node normally it
   works, so only the two files it needs are copied beside the bundle. Total
   ~6.3 MB instead of the 157 MB of `mcp/node_modules`.
+- **A dependency's data files must travel with it.** unicode-properties 2
+  (through fontkit 3, Dec 2026) reads `data.trie` from beside itself under
+  Node; the bundle moved its code and not the file, so **1.29.16 and 1.29.17
+  shipped an MCP server that died on import** (ENOENT data.trie) while every
+  test, run from source, passed. `RUNTIME_FILES` copies such files, and the
+  build now fails if the bundle names a `new URL('./…', import.meta.url)` file
+  that is not beside it, or if the bundled server does not answer `initialize`
+  — both checks were seen to catch this one.
 - **The server runs on the app's own binary** via `ELECTRON_RUN_AS_NODE=1`, so
   users need no Node install. That is also a trap: the variable is inherited by
   child processes, so `hwp_to_pdf` must delete it before spawning the app, or the
