@@ -18,7 +18,7 @@ import { readOds } from 'hucre/ods'
 import { parseCsv } from 'hucre/csv'
 import { formatValue, EncryptedFileError } from 'hucre'
 import type {
-  BorderSide, Cell, CellStyle, CellValue, Color, FontStyle, Sheet, Workbook,
+  BorderSide, Cell, CellImage, CellStyle, CellValue, Color, FontStyle, Sheet, Workbook,
 } from 'hucre'
 import { escapeHtml, toBase64 } from '../utils/text'
 import { decodeTextOffThread } from './textDecode'
@@ -309,6 +309,15 @@ const PICTURE_TYPES: Record<string, string> = {
   png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
 }
 
+/**
+ * The picture id in a WPS Office `=DISPIMG("<id>",1)` formula. The id is
+ * bounded so a hostile formula cannot make this scan long.
+ */
+function dispimgId(formula: string | undefined): string | undefined {
+  if (!formula || formula.length > 1000) return undefined
+  return /DISPIMG\(\s*"([^"]{1,200})"/i.exec(formula)?.[1]
+}
+
 /** Pixels from one row/column to another, counting only the visible ones. */
 function spanPx(visible: number[], from: number, to: number, size: (i: number) => number): number {
   return visible.filter(i => i >= from && i < to).reduce((sum, i) => sum + size(i), 0)
@@ -358,6 +367,28 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
   // (profiled in the app) — and as much garbage for the GC.
   const cellAt = (r: number, c: number) => (cells.size === 0 ? undefined : cells.get(`${r},${c}`))
 
+  // ── Pictures placed in a cell ──
+  // Excel's "Place in Cell" leaves #VALUE! in the cell and the picture in its
+  // rich data parts; hucre reads it as an empty cell naming the picture
+  // (`cellImage`). WPS Office writes =DISPIMG("<id>",1) instead, its picture
+  // listed under that id. Both pictures are in `workbook.cellImages`.
+  const cellImages = new Map((workbook.cellImages ?? []).map(img => [img.id, img]))
+  const pictureOf = (cell: Cell | undefined): CellImage | undefined => {
+    if (!cell || cellImages.size === 0) return undefined
+    const id = cell.cellImage ?? dispimgId(cell.formula)
+    const img = id === undefined ? undefined : cellImages.get(id)
+    return img && PICTURE_TYPES[img.type] ? img : undefined
+  }
+  const pictureSrc = new Map<string, string>()   // id → data URL, encoded once
+  const srcOf = (img: CellImage) => {
+    let src = pictureSrc.get(img.id)
+    if (src === undefined) {
+      src = `data:${PICTURE_TYPES[img.type]};base64,${toBase64(img.data)}`
+      pictureSrc.set(img.id, src)
+    }
+    return src
+  }
+
   // ── Extent: the last row and column with anything worth showing ──
   let lastRow = -1
   let lastCol = -1
@@ -366,7 +397,7 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
   }))
   for (const [key, cell] of cells) {
     const visible = cell.style?.fill || cell.style?.border || cell.richText?.length
-      || (cell.type === 'formula' && cell.formulaResult != null)
+      || (cell.type === 'formula' && cell.formulaResult != null) || pictureOf(cell)
     if (!visible) continue
     const [r, c] = key.split(',').map(Number)
     if (r > lastRow) lastRow = r
@@ -567,6 +598,7 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
       const cell = cellAt(r, c)
       if (!cell) continue
       if (spans.size > 0 && (spans.has(`${r},${c}`) || covered.has(`${r},${c}`))) continue
+      if (pictureOf(cell)) continue
       const text = cell.richText?.length
         ? cell.richText.map(run => run.text).join('')
         : displayValue(valueAt(r, c), cell, is1904)
@@ -655,7 +687,10 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
       if (font) css.push(font)
 
       const align = style?.alignment
-      const text = displayValue(value, cell, is1904)
+      const picture = pictureOf(cell)
+      // A picture cell shows its picture only: never the #VALUE! or DISPIMG
+      // formula Excel and WPS leave behind as its value.
+      const text = picture ? '' : displayValue(value, cell, is1904)
       // A number too wide for its cell is shortened or shown as '#', as Excel
       // does, never cut to a different number; the full one is in the tooltip.
       let shown = text
@@ -684,10 +719,22 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
       const spill = !wrap && !span && !numeric && h === 'left' && text !== ''
         && (nc === undefined || !hasValue(r, nc))
       const pics = pictures.get(key)
-      const cls = [wrap ? 'wz-wrap' : spill ? 'wz-spill' : '', pics ? 'wz-anchor' : ''].filter(Boolean).join(' ')
+      const cls = [wrap ? 'wz-wrap' : spill ? 'wz-spill' : '', pics || picture ? 'wz-anchor' : ''].filter(Boolean).join(' ')
 
       let inner: string
-      if (cell?.richText?.length) {
+      if (picture) {
+        // Fitted inside the cell (the whole merge), keeping its shape, as
+        // Excel draws it; laid over the cell so it never makes the row taller.
+        // Excel aligns it like the cell's value; "general" centres it.
+        const at = colPos.get(srcC) ?? ci
+        let w = -2
+        for (let i = at; i < at + (span?.cs ?? 1); i++) w += widths[i] ?? 0
+        let ht = -2
+        for (let rr = srcR; rr <= (span ? span.endRow : srcR); rr++) if (rowIndex(rr) !== -1) ht += heightOf(rr)
+        const x = align?.horizontal === 'left' || align?.horizontal === 'right' ? align.horizontal : 'center'
+        const y = v === 'top' ? 'top' : v === 'center' || v === 'distributed' ? 'center' : 'bottom'
+        inner = `<img class="wz-cell-img" alt="${escapeHtml(picture.description ?? '')}" src="${srcOf(picture)}" style="width:${Math.max(0, Math.round(w))}px;height:${Math.max(0, Math.round(ht))}px;object-fit:contain;object-position:${x} ${y}">`
+      } else if (cell?.richText?.length) {
         inner = cell.richText
           .map(run => {
             const f = fontCss(run.font, theme)
@@ -731,6 +778,7 @@ export function layoutSheet(sheet: Sheet, workbook: Workbook, opts: LayoutOption
       // index reads every cell through here.
       if (r === undefined || c === undefined || (covered.size > 0 && covered.has(`${r},${c}`))) return ''
       const cell = cellAt(r, c)
+      if (pictureOf(cell)) return ''
       if (cell?.richText?.length) return cell.richText.map(run => run.text).join('')
       return displayValue(valueAt(r, c), cell, is1904)
     },

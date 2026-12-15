@@ -528,6 +528,13 @@ Things that had to be decided rather than drawn:
   absolutely positioned `<img>` inside the cell they are anchored to
   (`td.wz-anchor`), so they land where the rows really are once laid out.
   `data:` URLs; SVG is not drawn.
+- **Pictures placed in a cell** (Excel's "Place in Cell", WPS's
+  `=DISPIMG("id",1)`; hucre 1.4 reads both into `workbook.cellImages`) are
+  drawn inside their cell, fitted with `object-fit: contain` and laid over it
+  so the row keeps its height; the cell's leftover `#VALUE!` or formula text
+  is never shown, found or read aloud. `sheetCellPictures.test.ts` builds both
+  kinds of file the way Excel and WPS write them. MCP's `sheetPictures` (OCR)
+  does not collect them yet.
 - CSV is shown **as written** (`typeInference: false` — "007" stays "007"),
   decoded as UTF-8 with a strict decoder and CP949 as the fallback, which is
   what Korean Excel writes. Numeric-looking CSV text is right-aligned.

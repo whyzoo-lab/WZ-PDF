@@ -704,6 +704,8 @@ canvas {
    corner over the cells beyond, as in Excel. */
 .wz-sheet-table td.wz-anchor { position: relative; overflow: visible; }
 .wz-sheet-img { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; max-width: none; }
+/* A picture placed in a cell: fitted inside it (size and object-fit inline). */
+.wz-cell-img { position: absolute; left: 1px; top: 1px; pointer-events: none; max-width: none; }
 /* The columns not drawn of a wide sheet, and invisible copies of their cells
    that make a row taller (sheetDoc ghostsOf): laid over one another, so the
    row is as tall as the tallest, as with every column drawn. */
