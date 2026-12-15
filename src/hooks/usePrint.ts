@@ -4,23 +4,9 @@ import type { Annotation } from '../types/annotation'
 import { drawAnnotations, loadImage } from '../services/annotationCanvas'
 import { nextFrame } from '../services/htmlPrint'
 import { isLandscape, openPrintDialog, pageOrientationStyle, type PrintChoice } from '../services/printDialog'
+import { encodeForPrint, printScale } from '../services/printRaster'
 import { t } from '../i18n'
 import { errorMessage } from '../utils/errors'
-
-/**
- * Print render scale, independent of the on-screen render scale.
- *
- * The cached canvas in `usePdfPage` is rendered at 1.5x (≈108 DPI) — fine for
- * the display, blurry on paper. Re-render fresh at 2.5x for print (≈180 DPI
- * baseline, scaled up further by the printer driver) so output matches what
- * Chrome's built-in PDF viewer produces.
- *
- * Tradeoff: each A4 canvas is ~3.1M pixels (~12 MB raw RGBA) at this scale.
- * For very large documents (100+ pages) this still fits in a typical
- * browser's memory because images are serialized to JPEG (~500 KB each).
- */
-const PRINT_RENDER_SCALE = 2.5
-const PRINT_JPEG_QUALITY = 0.98  // higher than display because text is unforgiving
 
 interface UsePrintArgs {
   pdfDoc: ViewerDoc | null
@@ -42,10 +28,12 @@ async function renderPageWithAnnotations(
   pageNumber: number,
   annotations: Annotation[],
 ): Promise<string> {
-  // Re-render the page fresh at print scale instead of reusing the cached
-  // on-screen canvas — that one is at PDF_RENDER_SCALE (1.5x) and prints fuzzy.
+  // Re-render the page fresh at 300 dpi (services/printRaster) instead of
+  // reusing the cached on-screen canvas, which is far coarser.
   const page = await pdfDoc.getPage(pageNumber)
-  const viewport = page.getViewport({ scale: PRINT_RENDER_SCALE })
+  const size = page.getViewport({ scale: 1 })
+  const scale = printScale(size.width, size.height)
+  const viewport = page.getViewport({ scale })
   const out = document.createElement('canvas')
   out.width = viewport.width
   out.height = viewport.height
@@ -62,9 +50,9 @@ async function renderPageWithAnnotations(
   await page.render({ canvas: out, viewport, intent: 'print', ...extra } as Parameters<typeof page.render>[0]).promise
   // Annotation coordinates are in PDF points; the canvas is at print scale —
   // or below it, where a very large picture capped its raster.
-  await drawAnnotations(ctx, annotations, pageNumber, PRINT_RENDER_SCALE * (out.width / viewport.width), { comments: true })
-  // Paper is white: a transparent picture's empty pixels would otherwise be
-  // encoded black by the JPEG below.
+  await drawAnnotations(ctx, annotations, pageNumber, scale * (out.width / viewport.width), { comments: true })
+  // Paper is white: a transparent picture's empty pixels would otherwise
+  // print as nothing in a PNG and black in a JPEG.
   ctx.globalCompositeOperation = 'destination-over'
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, out.width, out.height)
@@ -73,10 +61,11 @@ async function renderPageWithAnnotations(
   // A Blob URL, not a data URL: `toBlob` encodes off the main thread, and a
   // 200-page document held as base64 strings was several hundred MB of JS
   // heap. The URLs are revoked when the preview closes.
-  const blob = await new Promise<Blob | null>(resolve => out.toBlob(resolve, 'image/jpeg', PRINT_JPEG_QUALITY))
-  out.width = 0 // release the full-size bitmap now rather than at GC
-  if (!blob) throw new Error('page image could not be encoded')
-  return URL.createObjectURL(blob)
+  try {
+    return URL.createObjectURL(await encodeForPrint(out))
+  } finally {
+    out.width = 0 // release the full-size bitmap now rather than at GC
+  }
 }
 
 /**
@@ -110,7 +99,7 @@ export function usePrint({ pdfDoc, numPages, annotations, onError }: UsePrintArg
   // Markdown, mail: their text, laid out for paper) rather than these pictures.
   const printOther = useRef<((choice: PrintChoice) => Promise<void>) | null>(null)
 
-  // Build every page (page + annotations) into a JPEG, then open the
+  // Build every page (page + annotations) into a picture, then open the
   // preview. Printing itself happens on confirm.
   const handlePrint = useCallback(async () => {
     if (!pdfDoc || numPages === 0) return

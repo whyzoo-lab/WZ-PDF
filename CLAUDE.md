@@ -1030,7 +1030,7 @@ App.tsx is kept thin by extracting feature bundles into hooks. Each owns the sta
 | `useAnnotations()` | annotation state + CRUD + `remapAnnotations`, `clearMarkups` | Sole source of annotation state |
 | `usePdfDocument(file)` | `{ pdfDoc, numPages, isLoading, error, kind, email, markdown, password… }` | Wraps pdfjs `getDocument` lifecycle; detects the format |
 | `useFitZoom({ pdfDoc, viewMode, rotation, setZoom })` | `{ calcFitZoom, fitWidth }` | Auto-fit on doc/view/rotation change (debounced 80 ms) |
-| `usePrint({ …, onError })` | `{ handlePrint, previewPages, confirmPrint, cancelPrint, … }` | Re-renders each page at 2.5x, composites annotations (`services/annotationCanvas.ts`, shared with HWP→PDF), previews as Blob URLs; listens to `wz-print` |
+| `usePrint({ …, onError })` | `{ handlePrint, previewPages, confirmPrint, cancelPrint, … }` | Re-renders each page at 300 dpi as PNG (`services/printRaster.ts`; 180-dpi JPEG until 1.29.19 printed visibly soft), composites annotations (`services/annotationCanvas.ts`, shared with HWP→PDF), previews as Blob URLs; listens to `wz-print` |
 | `useExporters({ ... onSuccess })` | `{ isExporting, handleExport{Pdf,Html,Images,Exe} }` | Lazy-imports services; surfaces a single `isExporting` for UI gating |
 | `usePageOperations({ fileBytes, onResult })` | `{ isPageOperating, handle{Delete,InsertBlank,InsertFromPdf,Reorder}Pages }` | Shared `runOp` wrapper handles try/catch + state flips |
 | `useThumbnails(pdfDoc, numPages, listRef)` | `thumbnailOf(page)` | Renders only rows in view, cached per document |
