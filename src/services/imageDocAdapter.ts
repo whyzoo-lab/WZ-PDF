@@ -107,6 +107,22 @@ async function paint(canvas: HTMLCanvasElement, e: ImageSetEntry): Promise<void>
     ctx.drawImage(full, 0, 0, canvas.width, canvas.height)
     return
   }
+  if (info.format === 'heic') {
+    const { heicImageOf } = await import('./heicImage')
+    const img = await heicImageOf(src)
+    const data = new ImageData(img.data, img.width, img.height)
+    if (typeof createImageBitmap === 'function') {
+      const pic = await createImageBitmap(data, { resizeWidth: canvas.width, resizeHeight: canvas.height, resizeQuality: 'high' })
+      try { ctx.drawImage(pic, 0, 0) } finally { pic.close() }
+      return
+    }
+    const full = document.createElement('canvas')
+    full.width = img.width
+    full.height = img.height
+    full.getContext('2d')?.putImageData(data, 0, 0)
+    ctx.drawImage(full, 0, 0, canvas.width, canvas.height)
+    return
+  }
   const pic = await decodeStill(src, info, canvas.width, canvas.height)
   try {
     ctx.drawImage(pic, 0, 0, canvas.width, canvas.height)
@@ -255,8 +271,11 @@ export async function createImageSetDoc(manifestBytes: ArrayBuffer): Promise<Vie
       // is only a fallback.
       mayHaveAlpha: page => {
         const { src } = entryOf(page)
-        const format = knownInfo(src)?.format
-        return format ? format !== 'jpeg' : !/\.jpe?g$/i.test(src.name)
+        const info = knownInfo(src)
+        // HEIC says whether it has transparency; a photo has none, and goes
+        // into a PDF as JPEG rather than a PNG several times its size.
+        if (info?.format === 'heic') return info.alpha === true
+        return info ? info.format !== 'jpeg' : !/\.(jpe?g|hei[cf])$/i.test(src.name)
       },
       animation: async page => {
         const { src } = entryOf(page)

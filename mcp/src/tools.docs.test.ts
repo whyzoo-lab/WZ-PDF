@@ -151,6 +151,11 @@ describe('helpers', () => {
     expect(detectFormat('a.hwp', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toBe('hwp')
   })
 
+  it('takes phone photos (HEIC/HEIF) as pictures', () => {
+    expect(detectFormat('IMG_0001.HEIC', new Uint8Array([0, 0, 0, 24]))).toBe('image')
+    expect(detectFormat('burst.heif', new Uint8Array([0, 0, 0, 24]))).toBe('image')
+  })
+
   it('does not mistake w:tblPr or w:tcPr for a table or a cell', () => {
     expect(ooxmlText('<w:p><w:pPr/><w:r><w:t>a</w:t></w:r></w:p><w:tblPr/>', 'w')).toBe('a')
   })

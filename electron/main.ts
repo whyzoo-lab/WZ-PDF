@@ -708,7 +708,8 @@ ipcMain.handle('list-folder-images', async (event, filePath: unknown) => {
 
 /** Reject a binary document whose first bytes are not a format we open. */
 async function assertDocumentSignature(handle: Awaited<ReturnType<typeof fs.promises.open>>): Promise<void> {
-  const head = Buffer.alloc(16)
+  // 64 bytes: a HEIC is told from an MP4 by the brands after its 'ftyp'.
+  const head = Buffer.alloc(64)
   const { bytesRead } = await handle.read(head, 0, head.length, 0)
   if (!hasSupportedDocumentSignature(head.subarray(0, bytesRead))) {
     throw new Error('File content does not match a supported document format')

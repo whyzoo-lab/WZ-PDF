@@ -263,7 +263,7 @@ export function pinnedRequest(target: PinnedTarget, signal: AbortSignal): Promis
 
 /** Formats whose first bytes identify them, so a renamed file can be caught. */
 const BINARY_DOCUMENT_EXTENSIONS = [
-  'pdf', 'hwp', 'hwpx', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff',
+  'pdf', 'hwp', 'hwpx', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'heic', 'heif',
   // A ZIP of pictures (what "save images" writes) opens as one collection.
   'zip',
   // Office: zip packages, and legacy .xls in the same OLE2 container as .hwp.
@@ -302,10 +302,28 @@ export function isTextDocumentPath(lowerPath: string): boolean {
 }
 
 /** Pictures — what opening one picture gathers from its folder. */
-export const IMAGE_DOCUMENT_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff']
+export const IMAGE_DOCUMENT_EXTENSIONS: readonly string[] = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'heic', 'heif']
 
 export function isImageDocumentPath(lowerPath: string): boolean {
   return IMAGE_DOCUMENT_EXTENSIONS.includes(extensionOf(lowerPath))
+}
+
+/**
+ * HEIC/HEIF: an ISO media file ('ftyp' at byte 4) whose brands name a HEVC
+ * picture. MP4 and MOV start the same way and AVIF shares the generic brands,
+ * so those are told apart by brand. Kept in step with isHeic in
+ * src/services/imageInfo.ts (the main process cannot import the renderer's).
+ */
+function isHeicSignature(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false
+  const ascii = (i: number) => String.fromCharCode(bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3])
+  if (ascii(4) !== 'ftyp') return false
+  const size = ((bytes[0] << 24) >>> 0) + (bytes[1] << 16) + (bytes[2] << 8) + bytes[3]
+  const end = Math.min(bytes.length, size)
+  const brands = [ascii(8)]
+  for (let i = 16; i + 4 <= end; i += 4) brands.push(ascii(i))
+  if (brands.some(b => b === 'avif' || b === 'avis')) return false
+  return brands.some(b => ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'msf1'].includes(b))
 }
 
 export function hasSupportedDocumentSignature(bytes: Uint8Array): boolean {
@@ -320,7 +338,8 @@ export function hasSupportedDocumentSignature(bytes: Uint8Array): boolean {
     at(0, 0x42, 0x4d) ||                                            // BM
     // RIFF….WEBP — RIFF alone is also .wav/.avi, so the tag at byte 8 matters.
     (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) ||
-    at(0, 0x49, 0x49, 0x2a, 0x00) || at(0, 0x4d, 0x4d, 0x00, 0x2a)  // TIFF, little / big endian
+    at(0, 0x49, 0x49, 0x2a, 0x00) || at(0, 0x4d, 0x4d, 0x00, 0x2a) || // TIFF, little / big endian
+    isHeicSignature(bytes)
   )
 }
 

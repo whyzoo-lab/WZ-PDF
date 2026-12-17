@@ -109,6 +109,30 @@ Full license: `node_modules/mediabunny/LICENSE`
 
 ---
 
+## libheif-js (libheif, libde265) — GNU Lesser General Public License 3.0
+
+> libheif-js: Copyright Kiril Vatev, <https://github.com/catdad-experiments/libheif-js>.
+> libheif: Copyright struktur AG and Dirk Farin, <https://github.com/strukturag/libheif>.
+> libde265: Copyright struktur AG and Dirk Farin, <https://github.com/strukturag/libde265>.
+> All LGPL-3.0. Used to show HEIC/HEIF pictures (phone photos). The npm
+> package `libheif-js@1.23.7` is the Emscripten build of libheif 1.23 with
+> libde265; its `libheif-wasm/libheif-bundle.mjs` is used **unmodified** and
+> is loaded only when a HEIC is opened. It is bundled into its own file,
+> `resources/app.asar.unpacked/dist/assets/heicWorker-*.js`, kept outside the
+> app archive so it can be replaced with a build of your own (LGPL-3.0
+> section 4); the few lines of this app in that file only pass pictures to it.
+> The corresponding source is the npm package and the tag of the same version
+> in each repository above.
+>
+> HEVC, the compression inside HEIC, is covered by patents in some
+> countries. This app does not license them.
+
+Full license: `node_modules/libheif-js/libheif-wasm/LICENSE` (the LGPL-3.0
+and the GPL-3.0 it builds on), shipped with the app as
+`resources/licenses/libheif-LICENSE.txt`
+
+---
+
 ## PdfCraft — Apache License 2.0 / MIT (designs and algorithms adapted)
 
 > Copyright the PdfCraft contributors. Source: <https://github.com/storytold/pdfcraft>,

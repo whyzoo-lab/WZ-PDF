@@ -255,7 +255,7 @@ describe('output paths', () => {
   })
 
   it('topdf takes every format the app opens, and not PDF itself', () => {
-    for (const ext of ['hwp', 'hwpx', 'docx', 'pptx', 'xlsx', 'xls', 'csv', 'md', 'eml', 'png']) {
+    for (const ext of ['hwp', 'hwpx', 'docx', 'pptx', 'xlsx', 'xls', 'csv', 'md', 'eml', 'png', 'heic', 'heif']) {
       expect(TOPDF.sourceExts, ext).toContain(ext)
     }
     expect(TOPDF.sourceExts).not.toContain('pdf')

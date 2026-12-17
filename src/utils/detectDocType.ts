@@ -1,3 +1,5 @@
+import { isHeic } from '../services/imageInfo'
+
 const OLE2 = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 const PDF  = [0x25, 0x50, 0x44, 0x46]            // %PDF
 const ZIP  = [0x50, 0x4B, 0x03, 0x04]            // PK\x03\x04
@@ -22,7 +24,7 @@ function startsWith(bytes: Uint8Array, sig: number[]): boolean {
  * detectDocType). The PDF rule is permissive (`type` contains "pdf" OR .pdf
  * extension) so browser MIME quirks don't reject valid files.
  */
-const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'avif', 'ico', 'tif', 'tiff']
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'avif', 'ico', 'tif', 'tiff', 'heic', 'heif']
 const MARKDOWN_EXTS = ['md', 'markdown', 'mdown', 'mkd']
 /** Word documents. Only the XML format: legacy .doc has no light reader. */
 export const WORD_EXTS = ['docx']
@@ -38,7 +40,7 @@ export const SHEET_EXTS = ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'psv']
  * from the menu filtered it out while F2 and double-click let it through.
  */
 export const DOCUMENT_ACCEPT =
-  'application/pdf,.pdf,.hwp,.hwpx,.eml,message/rfc822,image/*,.bmp,.tif,.tiff,.md,.markdown,text/markdown,'
+  'application/pdf,.pdf,.hwp,.hwpx,.eml,message/rfc822,image/*,.bmp,.tif,.tiff,.heic,.heif,.md,.markdown,text/markdown,'
   + '.docx,.pptx,.xlsx,.xlsm,.xls,.ods,.csv,text/csv,.tsv,text/tab-separated-values,.psv,.zip,application/zip'
 
 export function classifyDocFile(file: File): {
@@ -129,6 +131,8 @@ export function detectDocType(
   // WEBP is RIFF with a 'WEBP' tag at byte 8 — RIFF alone is also .wav/.avi.
   if (startsWith(head, RIFF) &&
       String.fromCharCode(...head.slice(8, 12)) === 'WEBP') return 'image'
+  // HEIC: an ISO media file whose brands say HEIF/HEVC (an MP4 has the same box).
+  if (isHeic(new Uint8Array(bytes.slice(0, 64)))) return 'image'
 
   // Message headers are also content, so this is checked before the extension:
   // a real PDF/HWP/image already matched above, and the Viewer EXE presents its

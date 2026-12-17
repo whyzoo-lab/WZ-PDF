@@ -5,6 +5,7 @@ import {
   printPageOptions,
   DOCUMENT_EXTENSIONS,
   hasSupportedDocumentSignature,
+  isImageDocumentPath,
   isAllowedDocumentPath,
   isTextDocumentPath,
   isNonPublicIp,
@@ -66,10 +67,19 @@ describe('Electron security helpers', () => {
     const riff = (tag: string) => Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, ...[...tag].map(c => c.charCodeAt(0))])
     expect(hasSupportedDocumentSignature(riff('WEBP'))).toBe(true)
     expect(hasSupportedDocumentSignature(riff('WAVE'))).toBe(false)
+    // HEIC is an ISO media file: 'ftyp' at byte 4, then its brands. An MP4
+    // has the same box, so only image brands count.
+    const ftyp = (...brands: string[]) => Uint8Array.from([0, 0, 0, 8 + 4 * brands.length + 4,
+      ...[...'ftyp'].map(c => c.charCodeAt(0)), ...[...brands[0]].map(c => c.charCodeAt(0)), 0, 0, 0, 0,
+      ...brands.slice(1).flatMap(b => [...b].map(c => c.charCodeAt(0)))])
+    expect(hasSupportedDocumentSignature(ftyp('heic', 'mif1', 'heic'))).toBe(true)
+    expect(hasSupportedDocumentSignature(ftyp('mif1', 'mif1', 'heix'))).toBe(true)
+    expect(hasSupportedDocumentSignature(ftyp('isom', 'isom', 'mp41'))).toBe(false)
+    expect(hasSupportedDocumentSignature(ftyp('avif', 'mif1', 'avif'))).toBe(false)
   })
 
   it('accepts every format the app can open, and nothing else', () => {
-    for (const ext of ['pdf', 'hwp', 'hwpx', 'eml', 'md', 'markdown', 'png', 'jpg', 'webp',
+    for (const ext of ['pdf', 'hwp', 'hwpx', 'eml', 'md', 'markdown', 'png', 'jpg', 'webp', 'heic', 'heif',
       'docx', 'pptx', 'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'psv']) {
       expect(isAllowedDocumentPath(`c:/docs/file.${ext}`), ext).toBe(true)
     }
@@ -77,6 +87,12 @@ describe('Electron security helpers', () => {
     expect(isAllowedDocumentPath('c:/docs/noextension')).toBe(false)
     // A double extension must be judged by the last one.
     expect(isAllowedDocumentPath('c:/docs/payload.pdf.exe')).toBe(false)
+  })
+
+  it('gathers HEIC photos from a folder like any other picture', () => {
+    expect(isImageDocumentPath('c:/photos/img_0001.heic')).toBe(true)
+    expect(isImageDocumentPath('c:/photos/burst.heif')).toBe(true)
+    expect(isImageDocumentPath('c:/photos/clip.mov')).toBe(false)
   })
 
   it('exempts only the text formats from the signature check', () => {

@@ -150,6 +150,10 @@
     "dist/assets/*.wasm",       // onnxruntime + rhwp wasm emitted by Vite
     "dist/assets/ocrEngine-*.js",
     "dist/assets/worker-entry-*.js",
+    // libheif (LGPL-3.0) for HEIC pictures: outside the asar, so it is a file
+    // a user can replace with their own build, as the LGPL asks — asar
+    // integrity covers only what is inside the archive.
+    "dist/assets/heicWorker-*.js",
     // A .node binding and a .dll cannot be loaded from inside an asar — the OS
     // loader needs a real path on disk.
     "node_modules/onnxruntime-node/bin/**"
@@ -199,7 +203,7 @@
     { "ext": "tsv",      "name": "WZPDF.tsv",     "description": "Tab-Separated Values File",  "role": "Viewer", "icon": "build/icon.ico" },
     { "ext": "psv",      "name": "WZPDF.psv",     "description": "Pipe-Separated Values File", "role": "Viewer", "icon": "build/icon.ico" },
     // Images open as one-page documents, so they belong here too. If owning
-    // picture files ever feels intrusive, these six lines are the whole change.
+    // picture files ever feels intrusive, these lines are the whole change.
     { "ext": "png",      "name": "WZPDF.png",     "description": "PNG Image",                  "role": "Viewer", "icon": "build/icon.ico" },
     { "ext": "jpg",      "name": "WZPDF.jpg",     "description": "JPEG Image",                 "role": "Viewer", "icon": "build/icon.ico" },
     { "ext": "jpeg",     "name": "WZPDF.jpeg",    "description": "JPEG Image",                 "role": "Viewer", "icon": "build/icon.ico" },
@@ -207,7 +211,9 @@
     { "ext": "bmp",      "name": "WZPDF.bmp",     "description": "Bitmap Image",               "role": "Viewer", "icon": "build/icon.ico" },
     { "ext": "webp",     "name": "WZPDF.webp",    "description": "WebP Image",                 "role": "Viewer", "icon": "build/icon.ico" },
     { "ext": "tif",      "name": "WZPDF.tif",     "description": "TIFF Image",                 "role": "Viewer", "icon": "build/icon.ico" },
-    { "ext": "tiff",     "name": "WZPDF.tiff",    "description": "TIFF Image",                 "role": "Viewer", "icon": "build/icon.ico" }
+    { "ext": "tiff",     "name": "WZPDF.tiff",    "description": "TIFF Image",                 "role": "Viewer", "icon": "build/icon.ico" },
+    { "ext": "heic",     "name": "WZPDF.heic",    "description": "HEIC Image",                 "role": "Viewer", "icon": "build/icon.ico" },
+    { "ext": "heif",     "name": "WZPDF.heif",    "description": "HEIF Image",                 "role": "Viewer", "icon": "build/icon.ico" }
   ],
 
   // `build:exe` runs `electron-builder --win portable` then `--win nsis`
@@ -240,7 +246,12 @@
   // tool's output.
   "extraResources": [
     { "from": "build/mcp", "to": "mcp", "filter": ["**/*"] },
-    { "from": "build/rhwp", "to": "rhwp", "filter": ["**/*"] }
+    { "from": "build/rhwp", "to": "rhwp", "filter": ["**/*"] },
+    // libheif is LGPL-3.0: its licence travels with the program that conveys
+    // it (libheif's, GPL-3.0 and LGPL-3.0 texts in one file), and so do our
+    // notices for everything else.
+    { "from": "node_modules/libheif-js/libheif-wasm/LICENSE", "to": "licenses/libheif-LICENSE.txt" },
+    { "from": "THIRD_PARTY_NOTICES.md", "to": "licenses/THIRD_PARTY_NOTICES.md" }
   ],
 
   "win": {

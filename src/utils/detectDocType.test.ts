@@ -46,6 +46,13 @@ describe('detectDocType — images', () => {
     // Same RIFF container, different payload (e.g. .wav) must not be an image.
     expect(detectDocType('a.wav', buf(...riff, 0x57,0x41,0x56,0x45))).toBe('unknown')
   })
+  it('detects HEIC by its ftyp brand, and not an MP4', () => {
+    const ascii = (t: string) => [...t].map(c => c.charCodeAt(0))
+    const ftyp = (major: string, compat: string) => buf(0,0,0,20, ...ascii('ftyp'), ...ascii(major), 0,0,0,0, ...ascii(compat))
+    expect(detectDocType('IMG_0001.HEIC', ftyp('heic', 'mif1'))).toBe('image')
+    expect(detectDocType('photo.pdf', ftyp('heic', 'mif1'))).toBe('image')
+    expect(detectDocType('clip.mp4', ftyp('isom', 'mp41'))).toBe('unknown')
+  })
   it('falls back to the extension when bytes are inconclusive', () => {
     expect(detectDocType('a.png', buf(0x00))).toBe('image')
     expect(detectDocType('a.webp', buf(0x00))).toBe('image')
@@ -61,6 +68,8 @@ describe('classifyDocFile', () => {
     expect(classifyDocFile(f('a.png')).isImage).toBe(true)
     expect(classifyDocFile(f('a.bmp')).supported).toBe(true)
     expect(classifyDocFile(f('shot', 'image/jpeg')).isImage).toBe(true)
+    expect(classifyDocFile(f('IMG_0001.HEIC')).isImage).toBe(true)
+    expect(classifyDocFile(f('burst.heif')).supported).toBe(true)
   })
   it('still rejects unrelated files', () => {
     expect(classifyDocFile(f('a.exe')).supported).toBe(false)

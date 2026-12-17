@@ -5,7 +5,7 @@
 // the list jump as pages arrive). Decoding 300 photos to learn their sizes
 // would mean reading and unpacking gigabytes; their headers are a few KB each.
 
-export type ImageFormat = 'png' | 'jpeg' | 'gif' | 'bmp' | 'webp' | 'tiff'
+export type ImageFormat = 'png' | 'jpeg' | 'gif' | 'bmp' | 'webp' | 'tiff' | 'heic'
 
 export interface ImageInfo {
   format: ImageFormat
@@ -16,10 +16,13 @@ export interface ImageInfo {
   orientation: number
   /** May be animated (GIF, or WebP with the animation flag). */
   animated: boolean
+  /** Whether it has transparency, where the decoder says (HEIC); otherwise unknown. */
+  alpha?: boolean
 }
 
 export const IMAGE_MIME: Record<ImageFormat, string> = {
   png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', tiff: 'image/tiff',
+  heic: 'image/heic',
 }
 
 const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1]
@@ -27,6 +30,24 @@ const u16le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8)
 const u32be = (b: Uint8Array, i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3]
 const u32le = (b: Uint8Array, i: number) => b[i] + (b[i + 1] << 8) + (b[i + 2] << 16) + ((b[i + 3] << 24) >>> 0)
 const ascii = (b: Uint8Array, i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n))
+
+// HEIF brands whose pictures are HEVC — what iPhones and most Android phones
+// write. 'mif1'/'msf1' only say "a HEIF image (sequence)", and AVIF uses them
+// too, so they count only when no AVIF brand is listed: Chromium decodes AVIF
+// itself, while HEIC needs libheif (services/heicDecode.ts).
+const HEVC_BRANDS = ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs']
+const GENERIC_BRANDS = ['mif1', 'msf1']
+const AVIF_BRANDS = ['avif', 'avis']
+
+/** True for an ISO media file (`ftyp` at byte 4) whose brands say HEIC. */
+export function isHeic(b: Uint8Array): boolean {
+  if (b.length < 12 || ascii(b, 4, 4) !== 'ftyp') return false
+  const end = Math.min(b.length, u32be(b, 0))
+  const brands = [ascii(b, 8, 4)]
+  for (let i = 16; i + 4 <= end; i += 4) brands.push(ascii(b, i, 4))
+  if (brands.some(x => AVIF_BRANDS.includes(x))) return false
+  return brands.some(x => HEVC_BRANDS.includes(x) || GENERIC_BRANDS.includes(x))
+}
 
 /** Which image format the bytes are, by signature. */
 export function sniffImage(b: Uint8Array): ImageFormat | null {
@@ -38,6 +59,7 @@ export function sniffImage(b: Uint8Array): ImageFormat | null {
   if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WEBP') return 'webp'
   if ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2a && b[3] === 0) ||
       (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0 && b[3] === 0x2a)) return 'tiff'
+  if (isHeic(b)) return 'heic'
   return null
 }
 
@@ -155,6 +177,10 @@ export function imageInfo(head: Uint8Array): ImageInfo | null {
       ;({ width, height } = t)
       break
     }
+    // Its size is the decoder's to say: a photo is a grid of tiles, turned
+    // and mirrored by properties that sit after them (services/heicDecode.ts).
+    case 'heic':
+      return null
   }
   if (!width || !height) return null
   // Orientations 5–8 turn the picture a quarter: the decoder (which applies
@@ -163,7 +189,7 @@ export function imageInfo(head: Uint8Array): ImageInfo | null {
   return { format, width, height, orientation, animated }
 }
 
-export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff']
+export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'heic', 'heif']
 
 export function isImageName(name: string): boolean {
   const m = /\.([A-Za-z0-9]+)$/.exec(name)

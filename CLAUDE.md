@@ -190,7 +190,7 @@ Two traps, both handled in `src/services/hwpFonts.ts`:
    so it first checks whether a Korean face already resolves and no-ops if so
    (measured on Korean Windows: 21 ms, zero bytes fetched).
 
-### Images (jpg / png / bmp / gif / webp / tiff) — collections of pictures
+### Images (jpg / png / bmp / gif / webp / tiff / heic) — collections of pictures
 
 An image is page-like in the way mail is not — fixed geometry, no reflow — so
 pictures go through the page pipeline as a ViewerDoc instead of a separate
@@ -264,6 +264,25 @@ same shortcuts as a PDF. What is new since 1.25 is that the document is a
   a canvas the size of the picture (that was 451 MB of RGBA plus a 451 MB
   canvas). The last whole file is held (512 MB budget), so a zoom does not read
   it again; moving to the next 339 MB photo is ~1.5 s, the read itself.
+- **HEIC/HEIF** (phone photos) via **libheif-js 1.23.7** (LGPL-3.0, libheif +
+  libde265 compiled to wasm; pinned exact), chosen over the MIT wrappers, which
+  have not been updated since 2022-23 and carry the same LGPL decoder inside.
+  Chromium has no HEIC decoder. `services/heicDecode.ts` is the libheif part,
+  run only inside `heicWorker.ts` (one worker for all pages, ended after a
+  minute idle — the wasm heap only grows); `heicImage.ts` drives it and holds
+  the last two decoded pictures for zooms. The size comes from libheif, not the
+  header (`imageInfo` returns null for HEIC): a photo is a grid of tiles turned
+  by an `irot` property stored beside them, and libheif applies `irot`/`imir`.
+  Brands decide HEIC (`isHeic`): an MP4 has the same `ftyp` box and AVIF the
+  same generic `mif1`, so AVIF stays Chromium's. There is **no decode on the
+  page**: a fallback made the bundler emit the 2 MB library twice. The worker
+  chunk is `asarUnpack`ed and libheif's licence ships in
+  `resources/licenses/` — the LGPL asks that a user can swap the library, and
+  asar integrity would refuse a changed archive. Measured in the packaged app
+  on made-up files: a 4032 x 3024 photo on screen 1.1 s after launch; Node
+  decodes it in ~0.25 s. Test pictures are generated, not photographed:
+  ffmpeg's `testsrc2` through libx265, wrapped in a HEIF container by a small
+  script (`__fixtures__/testsrc-64x48*.heic`, one with `irot`).
 - **Transparency**: the raster stays transparent. On screen a checkerboard sits
   behind pictures that may have alpha (anything but JPEG); thumbnails, print and
   OCR composite onto white (JPEG and the recognizer read empty pixels as black);
@@ -997,6 +1016,7 @@ The renderer bundle is split so the initial chunk only contains code needed for 
 | `services/imageExporter` | Export → Images | JSZip (~100 KB) only needed at export time |
 | `services/pdfPageService` | Page CRUD ops | Shares pdf-lib with the PDF exporter |
 | `services/hwpEngine` | Opening a HWP/HWPX file | @rhwp/core WASM; not loaded for PDF-only use |
+| `services/heicWorker` | Opening a HEIC/HEIF picture | libheif + libde265 wasm (~2 MB), only in this worker |
 | `components/office/DocxView` | Opening a .docx | docx-preview (~75 KB) |
 | `components/office/SheetView` | Opening a spreadsheet | 10 KB; hucre's readers (~190 KB) are in `sheetWorker` |
 | `components/office/PptxView` | Opening a .pptx | pptx-renderer + ECharts (~1.1 MB) |

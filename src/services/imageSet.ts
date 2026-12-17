@@ -78,6 +78,12 @@ export function infoOf(src: ImageSource): Promise<ImageInfo> {
         const first = (await tiffPagesOf(src).catch(() => []))[0]
         if (first) info = { format: 'tiff', width: first.width, height: first.height, orientation: 1, animated: false }
       }
+      // HEIC: the decoder knows the size (tiles, rotation); it needs the whole file.
+      if (!info && sniffImage(head) === 'heic') {
+        const { heicSizeOf } = await import('./heicImage')
+        const size = await heicSizeOf(new Uint8Array(await src.read()))
+        info = { format: 'heic', width: size.width, height: size.height, orientation: 1, animated: false, alpha: size.alpha }
+      }
       // A JPEG whose frame header sits past a large embedded thumbnail.
       if (!info) info = imageInfo(new Uint8Array(await src.read()))
       if (!info) throw new Error(`${src.name}: not an image this app can show`)

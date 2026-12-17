@@ -404,7 +404,7 @@ export function PagePanel({
                   <input
                     type="file"
                     multiple
-                    accept="image/*,.tif,.tiff"
+                    accept="image/*,.tif,.tiff,.heic,.heif"
                     className="hidden"
                     onChange={handleImageFilesChange}
                   />

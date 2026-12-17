@@ -60,6 +60,21 @@ describe('imageInfo', () => {
     expect(imageInfo(tiff)).toMatchObject({ format: 'tiff', width: 1200, height: 1700 })
   })
 
+  it('knows HEIC/HEIF by its ftyp brands, but not AVIF', () => {
+    const ftyp = (major: string, ...compat: string[]) =>
+      bytes(be32(16 + 4 * compat.length), 'ftyp', major, be32(0), ...compat)
+    expect(sniffImage(ftyp('heic', 'mif1', 'heic'))).toBe('heic')
+    expect(sniffImage(ftyp('mif1', 'mif1', 'heix'))).toBe('heic')
+    expect(sniffImage(ftyp('hevc', 'msf1'))).toBe('heic')
+    // AVIF is the same container; Chromium decodes it itself.
+    expect(sniffImage(ftyp('avif', 'mif1', 'avif'))).toBeNull()
+    expect(sniffImage(ftyp('mif1', 'mif1', 'avif'))).toBeNull()
+    // An MP4 is ftyp too.
+    expect(sniffImage(ftyp('isom', 'isom', 'mp41'))).toBeNull()
+    // The size and kind come from the decoder (services/heicDecode.ts), not the header.
+    expect(imageInfo(ftyp('heic', 'mif1', 'heic'))).toBeNull()
+  })
+
   it('knows nothing of other bytes', () => {
     expect(sniffImage(bytes('%PDF-1.7 and more'))).toBeNull()
     expect(imageInfo(bytes('just some text here'))).toBeNull()
@@ -70,6 +85,8 @@ describe('names', () => {
   it('knows image extensions, TIFF included', () => {
     expect(isImageName('scan.TIF')).toBe(true)
     expect(isImageName('photo.jpeg')).toBe(true)
+    expect(isImageName('IMG_0001.HEIC')).toBe(true)
+    expect(isImageName('burst.heif')).toBe(true)
     expect(isImageName('notes.pdf')).toBe(false)
   })
 
