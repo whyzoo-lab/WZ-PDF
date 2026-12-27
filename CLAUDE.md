@@ -867,8 +867,8 @@ model before `renderDocument`: the paragraph ending a section gets the page
 break `<w:br w:type="page"/>` parses to (drawn as nothing) when the next
 section is not `continuous`/`nextColumn` and nothing there breaks already —
 a mark at the start of the next paragraph would otherwise leave a blank page.
-Known gap: a page holding a continuous section break has two `<article>`s,
-and `paginateDocx` measures the first only.
+A page holding a continuous section break has several `<article>`s;
+`paginateDocx` measures them all and takes the later ones along when it cuts.
 
 **Save as PDF** (`services/officePdf.ts`). Each view builds a `PdfJob` — print-
 ready DOM plus `@page` rules — and `officeJobToPdf` puts it in `#wz-print-root`
@@ -1224,9 +1224,9 @@ box per marked line, viewport points) and `note` (an icon at x/y), all with
   The EXE carries the original unless a comment was added, changed or deleted
   (`isPristineImport`). pdf.js 6 has no `convertToViewportRectangle`; corners
   go through `convertToViewportPoint`.
-- Known gaps: the selection save (`extractPages`) copies pages with the file's
-  original annotations; images export (`imageExporter`) draws them as the file
-  has them.
+- The selection save extracts from what "PDF 저장" would write, and images
+  export draws a page as print does, so both carry the marks made here (until
+  1.29.23 they carried the file's own only).
 
 **The text layers turn with the page.** pdf.js lays its spans out on the
 unrotated page and marks the layer `data-main-rotation`, leaving the turn to
@@ -1725,8 +1725,12 @@ autosaves. PdfCraft holds a locked file for that; Node has no file locks, so
 the writer's pid is checked for being alive. Saving the state, not a
 re-exported PDF, keeps annotations editable after recovery and costs no
 export. **Never written:** encrypted documents (contents would sit on disk in
-the clear), ranged documents (> 500 MB, view-only), files over 200 MB, and an
-edited image collection (its manifest names pictures by in-memory ids).
+the clear), ranged documents (> 500 MB, view-only) and files over 200 MB. An
+image collection goes through `imageSetRecovery.ts`: pictures on disk by path,
+edited or picked ones by their bytes, plus the list as last saved, so Ctrl+S
+after a recovery still saves the edited picture. `modified` is measured against
+the *saved* file, not the opened one, or a second crash brought a recovered
+document back as if it had been saved.
 Verified in the packaged build: stamp → autosave → `taskkill /F` → restart →
 prompt → recover → the stamp is back and the title shows ●.
 
@@ -1986,6 +1990,9 @@ edit permission — the `readOnly` guard on it was only an accident of where the
 menu was first added. Everything else `readOnly` covers (the add/delete toolbar,
 drag-reorder, the Delete key) stays gated. Three details:
 
+- `copySelectedPages` cuts /P and link destinations first. Plain `copyPages`
+  follows them: two selected pages came out with five page objects in the file,
+  unselected ones included, readable to anyone who looked.
 - `copyPages` is called **once** with every wanted page. Calling it per page
   copies shared resources (fonts, images) again each time and the output grows
   several-fold.

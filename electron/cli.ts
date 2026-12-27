@@ -54,6 +54,7 @@ export const CONVERTERS: readonly ConverterSpec[] = [
     sourceExts: [
       'hwp', 'hwpx', 'docx', 'pptx', 'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'psv',
       'md', 'markdown', 'eml', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'heic', 'heif',
+      'tif', 'tiff',
     ],
     targetExt: 'pdf',
     summary: 'convert documents (HWP, Word, PowerPoint, Excel, CSV, Markdown, mail, images) to PDF',

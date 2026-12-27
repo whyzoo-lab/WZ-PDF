@@ -1,5 +1,17 @@
 /** Korean messages. Keys mirror en.ts exactly. */
 export const ko = {
+  'watermark.title': '워터마크 설정',
+  'watermark.text': '문구',
+  'watermark.opacity': '진하기 ({n}%)',
+  'watermark.size': '글자 크기 ({n}pt)',
+  'watermark.color': '색',
+  'watermark.rotation': '기울기 ({n}°)',
+  'watermark.cancel': '취소',
+  'watermark.apply': '적용',
+  'signature.title': '서명 그리기',
+  'signature.clear': '지우기',
+  'signature.cancel': '취소',
+  'signature.confirm': '확인',
   // ── Branding / empty state ────────────────────────────────────────────────
   'app.tagline': '모든 문서를 쉽고 빠르게',
   'empty.desktop': 'PDF · HWP · Word · Excel · PowerPoint · EML · 이미지 · Markdown을 여기에 드래그하거나 파일 열기 버튼 또는 F2를 누르세요',

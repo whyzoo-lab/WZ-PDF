@@ -17,23 +17,22 @@
 /** A page's children, as docx-preview lays them out (flex column). */
 function partsOf(section: HTMLElement) {
   const children = Array.from(section.children) as HTMLElement[]
-  const article = children.find(c => c.tagName === 'ARTICLE') ?? null
   return {
-    article,
+    // Several when a continuous section break falls on the page.
+    articles: children.filter(c => c.tagName === 'ARTICLE'),
     header: children.find(c => c.tagName === 'HEADER') ?? null,
     footer: children.find(c => c.tagName === 'FOOTER') ?? null,
   }
 }
 
-/** An empty page shaped like `section`: same paper, header and footer. */
-function emptyPageLike(section: HTMLElement, article: HTMLElement): { page: HTMLElement; body: HTMLElement } {
+/** A page shaped like `section` — same paper, header and footer — holding `articles`. */
+function pageLike(section: HTMLElement, articles: HTMLElement[]): HTMLElement {
   const page = section.cloneNode(false) as HTMLElement
   const { header, footer } = partsOf(section)
-  const body = article.cloneNode(false) as HTMLElement
   if (header) page.appendChild(header.cloneNode(true))
-  page.appendChild(body)
+  page.append(...articles)
   if (footer) page.appendChild(footer.cloneNode(true))
-  return { page, body }
+  return page
 }
 
 /**
@@ -76,8 +75,8 @@ export function paginateDocx(wrapper: HTMLElement): HTMLElement[] {
     section && guard < 5000;
     section = pageFrom(section.nextElementSibling), guard++
   ) {
-    const { article, footer } = partsOf(section)
-    if (!article) continue
+    const { articles, footer } = partsOf(section)
+    if (articles.length === 0) continue
     const style = getComputedStyle(section)
     const paper = parseFloat(style.minHeight)
     if (!paper) continue
@@ -92,9 +91,12 @@ export function paginateDocx(wrapper: HTMLElement): HTMLElement[] {
     const footerHeight = footer ? footer.getBoundingClientRect().height : 0
     const limit = rect.top + paper * scale - padBottom - footerHeight
 
+    const over = (b: Element) => b.getBoundingClientRect().bottom > limit
+    const which = articles.findIndex(a => Array.from(a.children).some(over))
+    if (which < 0) continue
+    const article = articles[which]
     const blocks = Array.from(article.children) as HTMLElement[]
-    let cut = blocks.findIndex(b => b.getBoundingClientRect().bottom > limit)
-    if (cut < 0) continue
+    let cut = blocks.findIndex(over)
     let carried: HTMLElement | null = null
     if (blocks[cut].tagName === 'TABLE') {
       // A table that starts on this page continues on the next one.
@@ -103,13 +105,20 @@ export function paginateDocx(wrapper: HTMLElement): HTMLElement[] {
     }
     // A single block taller than a page stays where it is: there is nothing
     // to split it at, and moving it would only leave an empty page behind.
-    if (cut === 0 && !carried) continue
+    // (Unless a section above it shares the page: then it has a page to gain.)
+    if (cut === 0 && !carried && !articles.slice(0, which).some(a => a.children.length > 0)) continue
 
-    const { page, body } = emptyPageLike(section, article)
-    if (carried) body.appendChild(carried)
-    for (const block of blocks.slice(cut)) body.appendChild(block)
-    if (!body.firstChild) continue
-    section.after(page)
+    // The rest of this section, and every section after it on the page.
+    const later = articles.slice(which + 1)
+    if (cut === 0 && !carried) later.unshift(article)
+    else {
+      const rest = article.cloneNode(false) as HTMLElement
+      if (carried) rest.appendChild(carried)
+      rest.append(...blocks.slice(cut))
+      if (rest.firstChild) later.unshift(rest)
+    }
+    if (!later.some(a => a.firstChild)) continue
+    section.after(pageLike(section, later))
   }
   return pages()
 }

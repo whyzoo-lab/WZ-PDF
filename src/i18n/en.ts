@@ -1,5 +1,17 @@
 /** English messages (default / fallback). Keys are shared across all locales. */
 export const en = {
+  'watermark.title': 'Watermark',
+  'watermark.text': 'Text',
+  'watermark.opacity': 'Opacity ({n}%)',
+  'watermark.size': 'Font size ({n}pt)',
+  'watermark.color': 'Colour',
+  'watermark.rotation': 'Rotation ({n}°)',
+  'watermark.cancel': 'Cancel',
+  'watermark.apply': 'Apply',
+  'signature.title': 'Draw your signature',
+  'signature.clear': 'Clear',
+  'signature.cancel': 'Cancel',
+  'signature.confirm': 'OK',
   // ── Branding / empty state ────────────────────────────────────────────────
   'app.tagline': 'Every document, fast and simple',
   'empty.desktop': 'Drag a PDF · HWP · Word · Excel · PowerPoint · EML · image · Markdown here, or click Open / press F2',

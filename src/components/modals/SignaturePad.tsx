@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react'
+import { t } from '../../i18n'
 
 interface SignaturePadProps {
   onConfirm: (dataUrl: string) => void
@@ -59,7 +60,7 @@ export function SignaturePad({ onConfirm, onCancel }: SignaturePadProps) {
   return (
     <div data-wz-dim="0.6" className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-xl p-5 shadow-2xl w-full max-w-md">
-        <h2 className="text-lg font-semibold mb-3 text-gray-800">Draw Signature</h2>
+        <h2 className="text-lg font-semibold mb-3 text-gray-800">{t('signature.title')}</h2>
         <canvas
           ref={canvasRef}
           width={400}
@@ -75,18 +76,18 @@ export function SignaturePad({ onConfirm, onCancel }: SignaturePadProps) {
         />
         <div className="flex justify-between mt-4">
           <button onClick={clear} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700">
-            Clear
+            {t('signature.clear')}
           </button>
           <div className="flex gap-2">
             <button onClick={onCancel} className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700">
-              Cancel
+              {t('signature.cancel')}
             </button>
             <button
               onClick={() => onConfirm(canvasRef.current!.toDataURL('image/png'))}
               disabled={!hasContent}
               className="px-4 py-1.5 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded-lg disabled:opacity-40 transition-colors"
             >
-              Confirm
+              {t('signature.confirm')}
             </button>
           </div>
         </div>
