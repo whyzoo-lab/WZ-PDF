@@ -7,7 +7,7 @@ import { annotationsForPage, isVolatile, isComment } from '../types/annotation'
 import { addCommentAnnotations, pageSpaceOf, viewportToPdf } from './pdfComments'
 import { FILL_BASELINE, MARK_STROKE, markShape } from './fillMarks'
 import { drawAnnotations } from './annotationCanvas'
-import { toPdfLibY, hexToRgb } from '../utils/coordinates'
+import { hexToRgb } from '../utils/coordinates'
 import { t } from '../i18n'
 import type { ViewerDoc } from '../types/viewerDoc'
 
@@ -187,6 +187,26 @@ function drawFill(page: PDFPage, a: FillAnnotation, fontFor: (text: string) => P
   }
 }
 
+/**
+ * Where a box on the page goes in the file. On screen (Konva) a stamp turns
+ * clockwise about its top left corner, x/y; pdf-lib turns what it draws
+ * counter-clockwise about the point it is given. So: the point is found on the
+ * turned box, taken through the page's viewport (/Rotate, CropBox), and the
+ * angle is the page's turn less the box's.
+ */
+function boxPlacement(page: PDFPage, a: { x: number; y: number; rotation: number }) {
+  const space = pageSpaceOf(page)
+  const r = (a.rotation * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r)
+  return {
+    /** A point `u` right and `v` down from the box's own top left corner. */
+    at: (u: number, v: number) => {
+      const [x, y] = viewportToPdf(space, a.x + u * cos - v * sin, a.y + u * sin + v * cos)
+      return { x, y }
+    },
+    rotate: degrees(space.rotate - a.rotation),
+  }
+}
+
 /** Whether a PDF carries a signature (a /ByteRange), by a scan of its bytes. */
 export function hasSignatures(bytes: ArrayBuffer | Uint8Array): boolean {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -265,7 +285,6 @@ export async function exportPdf(
   for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
     const page = pages[pageIdx]
     const pageNum = pageIdx + 1
-    const { width: pdfPageWidth, height: pdfPageHeight } = page.getSize()
 
     const pageAnnotations = annotationsForPage(annotations, pageNum)
     // Comments are annotations of the page, not ink on it.
@@ -274,22 +293,15 @@ export async function exportPdf(
 
     for (const annotation of pageAnnotations) {
       if (annotation.type === 'stamp' || annotation.type === 'signature') {
-        // Stored coords are already PDF points (screen pixels / effectiveZoom, where effectiveZoom = PDF_RENDER_SCALE * zoom)
-        const pdfX = annotation.x
-        const pdfYTop = annotation.y
-        const pdfW = annotation.width
-        const pdfH = annotation.height
-        const pdfLibY = toPdfLibY(pdfYTop, pdfH, pdfPageHeight)
-
+        const place = boxPlacement(page, annotation)
         const bytes = base64ToUint8Array(annotation.src)
         try {
           const image = await pdfDoc.embedPng(bytes)
           page.drawImage(image, {
-            x: pdfX,
-            y: pdfLibY,
-            width: pdfW,
-            height: pdfH,
-            rotate: degrees(annotation.rotation),
+            ...place.at(0, annotation.height),
+            width: annotation.width,
+            height: annotation.height,
+            rotate: place.rotate,
           })
         } catch (err) {
           console.error(`Failed to embed annotation image (id: ${annotation.id}):`, err)
@@ -301,14 +313,19 @@ export async function exportPdf(
         const [r, g, b] = hexToRgb(wm.color)
         const font = fontFor(wm.text)
         const textWidth = font.widthOfTextAtSize(wm.text, wm.fontSize)
+        const { box, rotate } = pageSpaceOf(page)
+        const sideways = rotate % 180 !== 0
+        const centre = boxPlacement(page, {
+          x: (sideways ? box.height : box.width) / 2, y: (sideways ? box.width : box.height) / 2, rotation: wm.rotation,
+        })
         page.drawText(wm.text, {
-          x: (pdfPageWidth - textWidth) / 2,
-          y: pdfPageHeight / 2 - wm.fontSize / 2,
+          // Turned about the middle of the page, where its own middle sits.
+          ...centre.at(-textWidth / 2, wm.fontSize * 0.35),
           size: wm.fontSize,
           font,
           color: rgb(r, g, b),
           opacity: wm.opacity,
-          rotate: degrees(wm.rotation),
+          rotate: centre.rotate,
         })
       }
 
@@ -316,15 +333,14 @@ export async function exportPdf(
 
       if (annotation.type === 'textEdit') {
         // Cover the original text with a filled rectangle, then draw the new
-        // text on top. Coords stored top-left in PDF points; pdf-lib uses
-        // bottom-left so we convert via toPdfLibY.
-        const pdfLibY = toPdfLibY(annotation.y, annotation.height, pdfPageHeight)
+        // text on top.
+        const place = boxPlacement(page, annotation)
         const [br, bg, bb] = hexToRgb(annotation.background)
         page.drawRectangle({
-          x: annotation.x,
-          y: pdfLibY,
+          ...place.at(0, annotation.height),
           width: annotation.width,
           height: annotation.height,
+          rotate: place.rotate,
           color: rgb(br, bg, bb),
         })
         const [fr, fg, fb] = hexToRgb(annotation.color)
@@ -332,8 +348,8 @@ export async function exportPdf(
         // so offset upward by a fraction of fontSize to roughly vertically
         // centre. Empirical 0.2 works well for both Helvetica and Noto Sans KR.
         page.drawText(annotation.text, {
-          x: annotation.x + 2,
-          y: pdfLibY + annotation.height * 0.2,
+          ...place.at(2, annotation.height * 0.8),
+          rotate: place.rotate,
           size: annotation.fontSize,
           font: fontFor(annotation.text),
           color: rgb(fr, fg, fb),

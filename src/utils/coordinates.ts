@@ -22,14 +22,6 @@ export function toScreenSize(
   return { width: storedWidth * zoom, height: storedHeight * zoom }
 }
 
-/** PDF.js top-left origin → pdf-lib bottom-left origin (all values in same unit) */
-export function toPdfLibY(
-  pdfJsY: number,
-  elementHeight: number,
-  pageHeight: number,
-): number {
-  return pageHeight - pdfJsY - elementHeight
-}
 
 /** Converts #rrggbb hex to [r, g, b] in 0–1 range */
 export function hexToRgb(hex: string): [number, number, number] {

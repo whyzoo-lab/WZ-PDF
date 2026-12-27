@@ -28,8 +28,9 @@ describe('drawAnnotations', () => {
     await drawAnnotations(ctx, annotations, 1, 2)
 
     // textEdit: the covering box and the new text, both at 2x.
-    expect(calls).toContain('fillRect(20,40,200,60)')
-    expect(calls).toContain('fillText(수정됨,22,42)')
+    expect(calls).toContain('translate(20,40)')
+    expect(calls).toContain('fillRect(0,0,200,60)')
+    expect(calls).toContain('fillText(수정됨,2,2)')
     // watermark: centred on the canvas.
     expect(calls).toContain('translate(150,200)')
     expect(calls).toContain('fillText(대외비,0,0)')

@@ -78,9 +78,10 @@ export async function drawAnnotations(
       try {
         const img = await loadImage(ann.src)
         ctx.save()
-        ctx.translate((ann.x + ann.width / 2) * scale, (ann.y + ann.height / 2) * scale)
+        // About the top left corner, as Konva turns it on screen.
+        ctx.translate(ann.x * scale, ann.y * scale)
         ctx.rotate((ann.rotation * Math.PI) / 180)
-        ctx.drawImage(img, -(ann.width / 2) * scale, -(ann.height / 2) * scale, ann.width * scale, ann.height * scale)
+        ctx.drawImage(img, 0, 0, ann.width * scale, ann.height * scale)
         ctx.restore()
       } catch (err) {
         console.error('[annotations] failed to draw an image annotation:', err)
@@ -97,12 +98,16 @@ export async function drawAnnotations(
       ctx.fillText(ann.text, 0, 0)
       ctx.restore()
     } else if (ann.type === 'textEdit') {
+      ctx.save()
+      ctx.translate(ann.x * scale, ann.y * scale)
+      ctx.rotate((ann.rotation * Math.PI) / 180)
       ctx.fillStyle = ann.background
-      ctx.fillRect(ann.x * scale, ann.y * scale, ann.width * scale, ann.height * scale)
+      ctx.fillRect(0, 0, ann.width * scale, ann.height * scale)
       ctx.fillStyle = ann.color
       ctx.font = `${ann.fontSize * scale}px sans-serif`
       ctx.textBaseline = 'top'
-      ctx.fillText(ann.text, ann.x * scale + 2, ann.y * scale + 2)
+      ctx.fillText(ann.text, 2, 2)
+      ctx.restore()
     }
   }
 }

@@ -3,7 +3,6 @@ import {
   toScreenCoords,
   toStoredCoords,
   toScreenSize,
-  toPdfLibY,
   hexToRgb,
 } from './coordinates'
 
@@ -25,16 +24,6 @@ describe('toStoredCoords', () => {
 describe('toScreenSize', () => {
   it('scales dimensions by zoom', () => {
     expect(toScreenSize(50, 30, 2)).toEqual({ width: 100, height: 60 })
-  })
-})
-
-describe('toPdfLibY', () => {
-  it('converts top-left origin to bottom-left origin', () => {
-    // pageHeight=800, pdfJsY=100, pdfHeight=50 → 800-100-50=650
-    expect(toPdfLibY(100, 50, 800)).toBe(650)
-  })
-  it('handles top-aligned element', () => {
-    expect(toPdfLibY(0, 50, 800)).toBe(750)
   })
 })
 
