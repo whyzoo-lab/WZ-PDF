@@ -32,6 +32,8 @@ interface UseExportersArgs {
   onError: (message: string) => void
   /** A PDF save completed: what is on screen is now on disk. */
   onPdfSaved?: () => void
+  /** The picture on this page of a collection was written to a file. */
+  onPictureSaved?: (page: number) => void
   /** The file's own comments, read when it opened (hooks/useCommentImport). */
   commentImport?: { refs: ReadonlySet<string>; total: number }
   /** Markdown as it stands in the editor, which may differ from the file. */
@@ -74,7 +76,7 @@ export function useExporters({
   savePassword,
   onSuccess,
   onError,
-  onPdfSaved, commentImport,
+  onPdfSaved, onPictureSaved, commentImport,
   getMarkdownText,
   currentPage = 1,
 }: UseExportersArgs) {
@@ -147,7 +149,7 @@ export function useExporters({
    * image collection the picture in view. The name is known at once (a save
    * picker must open while the click still counts); the bytes may need a read.
    */
-  const currentDocument = useCallback((): { name: string; bytes: () => Promise<ArrayBuffer> } | null => {
+  const currentDocument = useCallback((picturePage = currentPage): { name: string; bytes: () => Promise<ArrayBuffer> } | null => {
     if (kind === 'md') {
       const text = getMarkdownText?.()
       if (text != null) {
@@ -157,7 +159,7 @@ export function useExporters({
     }
     const images = pdfDoc?.images
     if (kind === 'image' && images) {
-      const page = Math.min(Math.max(1, currentPage), images.entries.length)
+      const page = Math.min(Math.max(1, picturePage), images.entries.length)
       return { name: images.nameOf(page), bytes: async () => (await images.original(page)).bytes }
     }
     if (!fileBytes) return null
@@ -195,29 +197,37 @@ export function useExporters({
     return { name: doc.name, bytes: await doc.bytes() }
   }, [kind, annotations, ocrResults, savePassword, documentPassword, savedPdf, file, fileBytes, currentDocument, bytesUnavailable, pdfDoc, images, baseName, commentImport])
 
-  /** "원본 저장": the file itself, under another name or in another place. */
-  const handleSaveOriginal = useCallback(async () => {
-    if (!bytesReady()) return
-    const doc = currentDocument()
-    if (!doc) { onError(t('doc.notReady')); return }
+  /**
+   * "원본 저장": the file itself, under another name or in another place. Of a
+   * collection, the picture on `picturePage` (the one in view by default) —
+   * as edited, if it was. Resolves true once it is written.
+   */
+  const handleSaveOriginal = useCallback(async (picturePage = currentPage): Promise<boolean> => {
+    if (!bytesReady()) return false
+    const doc = currentDocument(picturePage)
+    if (!doc) { onError(t('doc.notReady')); return false }
     const ext = openableExt(doc.name)
     const target = await pickSaveTarget(doc.name, {
       description: t('export.originalType', { ext: ext.toUpperCase() }),
       accept: { 'application/octet-stream': [`.${ext}`] },
     })
-    if (target.kind === 'canceled') return
+    if (target.kind === 'canceled') return false
     setIsExporting(true)
     try {
       if (await saveBlobTo(target, new Blob([await doc.bytes()]), doc.name)) {
         onSuccess(t('export.originalDone', { name: doc.name }))
+        if (images) onPictureSaved?.(picturePage)
+        return true
       }
+      return false
     } catch (err) {
       console.error('Saving the original failed:', err)
       onError(t('export.originalFailed', { error: errorMessage(err) }))
+      return false
     } finally {
       setIsExporting(false)
     }
-  }, [bytesReady, currentDocument, onSuccess, onError])
+  }, [bytesReady, currentDocument, currentPage, images, onPictureSaved, onSuccess, onError])
 
   /**
    * Markdown and mail as PDF: their text typeset the way the app prints it,

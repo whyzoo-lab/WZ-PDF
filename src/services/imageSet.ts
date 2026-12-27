@@ -168,11 +168,11 @@ export const MAX_IMAGES = 2000
  * from a URL or an attachment) it is a collection of one.
  */
 export async function collectionForImage(file: { name: string }, bytes: ArrayBuffer): Promise<File> {
-  const opened = sourceFromBytes(file.name, bytes)
+  const path = pathOf(file)
+  const opened = sourceFromBytes(file.name, bytes, { path })
   // The opened file is in memory: make sure it is a picture now, so a broken
   // one fails here rather than as a blank page.
   await infoOf(opened)
-  const path = pathOf(file)
   const api = window.electronAPI
   let list = [opened]
   let name = file.name

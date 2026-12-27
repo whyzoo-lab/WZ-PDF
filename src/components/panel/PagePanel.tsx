@@ -88,6 +88,8 @@ export interface PagePanelProps {
   comments?: ReactNode
   /** How many comments, for the tab. */
   commentCount?: number
+  /** Pictures: what the right-click menu offers for the one page picked. */
+  pictureActions?: { label: string; run: (page: number) => void }[]
   /** Open on the comments tab, e.g. once a comment is selected on a page. */
   commentsRequest?: number
 }
@@ -113,6 +115,7 @@ export function PagePanel({
   comments,
   commentCount = 0,
   commentsRequest = 0,
+  pictureActions,
 }: PagePanelProps) {
   // Pages, the outline or the comments. A document with an outline opens on
   // it, as readers of a long report expect (PdfCraft does the same); keyed to
@@ -189,7 +192,7 @@ export function PagePanel({
   // 읽기 전용에서도 연다. 선택 저장은 문서를 바꾸지 않고 복사본을 하나 만들 뿐이라
   // 편집 권한과 상관이 없고, 편집 모드로 들어갔다 나오게 만들 이유도 없다.
   const handleContextMenu = (pageNum: number, e: React.MouseEvent) => {
-    if (!onSavePages) return
+    if (!onSavePages && !pictureActions) return
     e.preventDefault()
     if (!selected.has(pageNum)) {
       setSelected(new Set([pageNum]))
@@ -477,7 +480,20 @@ export function PagePanel({
           className="min-w-[150px] rounded-lg border border-gray-600 bg-gray-800 py-1 shadow-xl"
           onMouseDown={e => e.stopPropagation()}
         >
-          <button
+          {selected.size === 1 && pictureActions?.map(a => (
+            <button
+              key={a.label}
+              type="button"
+              role="menuitem"
+              onClick={() => { const [page] = selected; closeContextMenu(); a.run(page) }}
+              disabled={isOperating}
+              className="block w-full px-3 py-1.5 text-left text-xs text-gray-200 hover:bg-gray-700
+                         disabled:opacity-40 transition-colors"
+            >
+              {a.label}
+            </button>
+          ))}
+          {onSavePages && <button
             type="button"
             role="menuitem"
             onClick={handleSaveSelected}
@@ -486,7 +502,7 @@ export function PagePanel({
                        disabled:opacity-40 transition-colors"
           >
             {t('panel.saveSelected', { n: selected.size })}
-          </button>
+          </button>}
         </div>,
         document.body,
       )}

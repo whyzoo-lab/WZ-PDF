@@ -411,3 +411,15 @@ export const IconCompress = () => (
     <path d="M12 9v4M10 11l2 2 2-2M9 17h6" />
   </Icon>
 )
+
+export function IconCrop() {
+  return <Icon><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M2 6h14a2 2 0 0 1 2 2v14" /></Icon>
+}
+
+export function IconResize() {
+  return <Icon><path d="M14 4h6v6" /><path d="M20 4l-7 7" /><path d="M10 20H4v-6" /><path d="M4 20l7-7" /></Icon>
+}
+
+export function IconInfo() {
+  return <Icon><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.6v.01" /></Icon>
+}

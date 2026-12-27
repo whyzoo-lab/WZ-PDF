@@ -19,6 +19,7 @@ import {
   tiffPagesOf, type ImageSource,
 } from './imageSet'
 import { tiffPageImage } from './tiffImage'
+import { PAGE_MAX, pageSize } from './imageEdit'
 import { t } from '../i18n'
 
 /**
@@ -31,19 +32,9 @@ import { t } from '../i18n'
 const MAX_SIDE = 16384
 const MAX_AREA = 64 * 1024 * 1024
 
-/**
- * Longest side of a picture's page, in points. A page is otherwise its pixel
- * size, which made a 9000-px photo eleven times the size of the screenshot
- * beside it in the same folder, and a 9000-pt page in the saved PDF. Pictures
- * smaller than this keep their size (an icon is not blown up); the saved PDF
- * still carries every pixel — the page is smaller, its resolution higher.
- */
-export const PAGE_MAX = 1600
-
-export function pageSize(width: number, height: number): { width: number; height: number } {
-  const k = Math.min(1, PAGE_MAX / Math.max(width, height))
-  return { width: width * k, height: height * k }
-}
+// The size of a picture's page is worked out in services/imageEdit.ts, which
+// has to move marks between the page before an edit and the page after it.
+export { PAGE_MAX, pageSize }
 
 export function clampRaster(width: number, height: number): { width: number; height: number } {
   let k = Math.min(1, MAX_SIDE / width, MAX_SIDE / height)
@@ -88,7 +79,7 @@ async function decodeStill(src: ImageSource, info: ImageInfo, w: number, h: numb
 }
 
 /** Paint entry `e` into `canvas`, filling it. Transparent pixels stay transparent. */
-async function paint(canvas: HTMLCanvasElement, e: ImageSetEntry): Promise<void> {
+export async function paintEntry(canvas: HTMLCanvasElement, e: ImageSetEntry): Promise<void> {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const src = sourceById(e.src)
@@ -231,7 +222,7 @@ export async function createImageSetDoc(manifestBytes: ArrayBuffer): Promise<Vie
         canvas.width = size.width
         canvas.height = size.height
         if (unreadable.has(page)) { paintUnreadable(canvas, src.name); return { promise: Promise.resolve() } }
-        return { promise: paint(canvas, e) }
+        return { promise: paintEntry(canvas, e) }
       },
       // No text in a picture. OCR is the way to get text out, and it already
       // works off the rendered canvas.
@@ -253,6 +244,7 @@ export async function createImageSetDoc(manifestBytes: ArrayBuffer): Promise<Vie
     images: {
       name: m.name,
       entries: m.entries,
+      isEdited: page => entryOf(page).src.edited === true,
       nameOf: page => entryOf(page).src.name,
       original: async page => {
         const { src } = entryOf(page)

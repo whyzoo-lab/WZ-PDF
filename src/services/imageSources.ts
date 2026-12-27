@@ -23,6 +23,12 @@ export interface ImageSource {
   name: string
   /** Known to be a TIFF (which may have several pages) without reading it. */
   tiff: boolean
+  /** Where it is on disk, when it is (for "picture information"). */
+  path?: string
+  /** Bytes, where known without reading it. */
+  size?: number
+  /** Made here by editing a picture, and not on disk until it is saved. */
+  edited?: boolean
   /** Whole file. */
   read(): Promise<ArrayBuffer>
   /** The first `n` bytes (fewer if the file is shorter). */
@@ -113,9 +119,11 @@ const files = createByteCache(192 * 1024 * 1024)
 const sources = new Map<string, ImageSource>()
 let nextId = 1
 
-function register(name: string, tiff: boolean, make: (id: string) => Pick<ImageSource, 'read' | 'head' | 'range'>): ImageSource {
+type About = Pick<ImageSource, 'path' | 'size' | 'edited'>
+
+function register(name: string, tiff: boolean, about: About, make: (id: string) => Pick<ImageSource, 'read' | 'head' | 'range'>): ImageSource {
   const id = `img${nextId++}`
-  const src: ImageSource = { id, name, tiff, ...make(id) }
+  const src: ImageSource = { id, name, tiff, ...about, ...make(id) }
   sources.set(id, src)
   return src
 }
@@ -135,9 +143,9 @@ const rangeOf = async (bytes: ArrayBuffer, offset: number, length: number) => {
   return new Uint8Array(bytes, from, Math.max(0, Math.min(length, bytes.byteLength - from)))
 }
 
-export function sourceFromBytes(name: string, bytes: ArrayBuffer): ImageSource {
+export function sourceFromBytes(name: string, bytes: ArrayBuffer, about: Omit<About, 'size'> = {}): ImageSource {
   const tiff = sniffImage(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength))) === 'tiff'
-  return register(name, tiff, () => ({
+  return register(name, tiff, { ...about, size: bytes.byteLength }, () => ({
     read: async () => bytes,
     head: n => headOf(bytes, n),
     range: (offset, length) => rangeOf(bytes, offset, length),
@@ -145,7 +153,7 @@ export function sourceFromBytes(name: string, bytes: ArrayBuffer): ImageSource {
 }
 
 export function sourceFromFile(file: File): ImageSource {
-  return register(file.name, TIFF_NAME.test(file.name) || file.type === 'image/tiff', id => ({
+  return register(file.name, TIFF_NAME.test(file.name) || file.type === 'image/tiff', { size: file.size }, id => ({
     read: () => files.get(id, () => file.arrayBuffer()),
     head: async n => {
       const held = files.peek(id)
@@ -174,7 +182,7 @@ export function sourceFromPath(path: string, name: string, size: number): ImageS
     }
     return out
   }
-  return register(name, TIFF_NAME.test(name), id => ({
+  return register(name, TIFF_NAME.test(name), { path, size }, id => ({
     read: () => files.get(id, () => reads.run(() => api.readFile(path))),
     head: async n => {
       const held = files.peek(id)
@@ -190,7 +198,7 @@ export function sourceFromPath(path: string, name: string, size: number): ImageS
 
 /** One picture inside a ZIP, inflated when it is first needed. */
 export function sourceFromInflate(name: string, inflate: () => Promise<ArrayBuffer>): ImageSource {
-  return register(name, TIFF_NAME.test(name), id => {
+  return register(name, TIFF_NAME.test(name), {}, id => {
     const read = () => files.get(id, inflate)
     return { read, head: async n => headOf(await read(), n), range: async (o, l) => rangeOf(await read(), o, l) }
   })

@@ -117,6 +117,9 @@ export function useGlobalShortcuts(deps: GlobalShortcutsDeps) {
         readOnly = false, onCopyAnnotation, onCutAnnotation, onPasteAnnotation,
       } = latest.current
       const tgt = e.target as HTMLElement | null
+      // A picture dialog keeps its keys: this listener runs first (capture), and
+      // Ctrl+Z, Delete or S meant for the dialog would act on the page behind it.
+      if (tgt?.closest?.('[data-wz-keys="own"]')) return
       const inInput = !!tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)
 
       // ── Esc while reading aloud: pause ───────────────────────────────────

@@ -12,7 +12,7 @@ import {
   IconExe, IconLock, IconLockOpen, IconPencil, IconFitWidth,
   IconSpeak, IconStopSpeak, IconRotateLeft, IconVideo, IconFile, IconSearch, IconPages, IconNotes, IconCommand,
   IconZoomIn, IconZoomOut, IconAppearance,
-  IconHighlight, IconUnderline, IconStrike, IconNote, IconFill, IconCompare, IconRedact, IconCertificate, IconCompress,
+  IconHighlight, IconUnderline, IconStrike, IconNote, IconFill, IconCompare, IconRedact, IconCertificate, IconCompress, IconCrop, IconResize, IconInfo,
 } from './icons'
 import { OcrAnnouncer } from '../OcrAnnouncer'
 import { ZoomControl } from './ZoomControl'
@@ -77,6 +77,8 @@ export interface ActionBarProps {
   tabs?: TitleTab[]
   onTab?: (id: string) => void
   onCloseTab?: (id: string) => void
+  /** Pictures: information, resize to a file, crop and rotate the one in view. */
+  picture?: { onInfo: () => void; onResize?: () => void; onCrop?: () => void }
   /** Reduce the PDF's file size (save menu). */
   onOptimize?: () => void
   /** Beside the title: the signatures' state (SignatureBadge). */
@@ -196,7 +198,7 @@ export function ActionBar(props: ActionBarProps) {
   const {
     hasPdf, flowDoc, canEdit = true, pagedFlow = false, slideNotes, onSaveSlideVideo, embed = false,
     appMode, viewMode, zoom, rotation, activeMode, selectedId, isPanelOpen, onTogglePanel, isExporting,
-    numPages, currentPage, onUpload, onUploadMany, onOpenUrl, onPrint, onFind, onCompare, redact, signatureBadge, onSign, onOptimize, tabs, onTab, onCloseTab, onAppModeChange, onViewModeChange,
+    numPages, currentPage, onUpload, onUploadMany, onOpenUrl, onPrint, onFind, onCompare, redact, signatureBadge, onSign, onOptimize, picture, tabs, onTab, onCloseTab, onAppModeChange, onViewModeChange,
     onZoomIn, onZoomOut, onZoomReset, onZoomSet, onFitWidth, onRotate, onRotateLeft, onModeChange,
     onStampSelect, savedStamps = [], onSavedStampSelect, onSavedStampRemove, onStampUpload,
     onSignatureClick, onWatermarkClick, onDeleteSelected, onResetMarkups, hasMarkups, fillTool, onFillTool,
@@ -409,6 +411,8 @@ export function ActionBar(props: ActionBarProps) {
     if (onUndo) editItems.push({ id: 'undo', group: 'history', label: t('tool.undo'), caption: t('tool.undoShort'), icon: <IconUndo />, onClick: onUndo, disabled: !canUndo })
     if (onRedo) editItems.push({ id: 'redo', group: 'history', label: t('tool.redo'), caption: t('tool.redoShort'), icon: <IconRedo />, onClick: onRedo, disabled: !canRedo })
     editItems.push(
+      ...(picture?.onCrop ? [{ id: 'crop', group: 'picture', label: t('picture.crop'), caption: t('picture.cropShort'), icon: <IconCrop />, onClick: picture.onCrop } satisfies RailItem] : []),
+      ...(picture?.onResize ? [{ id: 'resize', group: 'picture', label: t('picture.resize'), caption: t('picture.resizeShort'), icon: <IconResize />, onClick: picture.onResize } satisfies RailItem] : []),
       { id: 'select', group: 'tools', label: t('tool.select'), caption: t('tool.select'), icon: <IconSelect />, armed: activeMode === 'select', onClick: () => onModeChange('select') },
       {
         id: 'stamp', group: 'tools', label: t('tool.stamp'), caption: t('tool.stamp'), icon: <IconStamp />, armed: activeMode === 'stamp',
@@ -529,6 +533,11 @@ export function ActionBar(props: ActionBarProps) {
     cmd(hasPdf && !isFullscreen, 'rotate-right', 'tool.rotate', G.view, onRotate, { vars: { deg: rotation }, icon: <IconRotate /> })
     cmd(slideNotes, 'speaker-notes', 'office.notesToggle', G.view, () => slideNotes?.onToggle(), { icon: <IconNotes /> })
     cmd(anyDoc && onFind, 'find', 'tool.find', G.tools, () => onFind?.(), { shortcut: 'Ctrl+F', icon: <IconSearch /> })
+    cmd(picture, 'picture-info', 'picture.info', G.tools, () => picture?.onInfo(), { icon: <IconInfo />, keywords: 'exif properties 속성 사진' })
+    if (!editing) {   // while editing, the edit rail's own entries are listed below
+      cmd(picture?.onResize, 'picture-resize', 'picture.resize', G.edit, () => picture?.onResize?.(), { icon: <IconResize />, keywords: 'resize pixel percent 사진 축소 줄이기' })
+      cmd(picture?.onCrop, 'picture-crop', 'picture.crop', G.edit, () => picture?.onCrop?.(), { icon: <IconCrop />, keywords: 'crop rotate flip 사진 잘라내기 뒤집기' })
+    }
     cmd(hasPdf && onCompare && !embed, 'compare', 'compare.tool', G.tools, () => onCompare?.(), { icon: <IconCompare />, keywords: 'compare diff 비교 차이 버전' })
     cmd(hasPdf, 'ocr-page', 'ocr.menuCurrent', G.tools, onRunOcr, { shortcut: 'R', icon: <IconOcr />, disabled: isOcrRunning || numPages === 0, keywords: 'ocr' })
     cmd(hasPdf, 'ocr-all', 'ocr.menuAll', G.tools, onRunOcrAll, { shortcut: 'R R', icon: <IconOcr />, disabled: isOcrRunning || numPages === 0, keywords: 'ocr' })

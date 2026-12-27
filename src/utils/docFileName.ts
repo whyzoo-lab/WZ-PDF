@@ -3,7 +3,7 @@ import { safeFilename } from './download'
 
 /** Every extension the app opens — what a saved or embedded copy may be called. */
 const OPENABLE_EXTS = [
-  'pdf', 'hwp', 'hwpx', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp',
+  'pdf', 'hwp', 'hwpx', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'tif', 'tiff', 'heic', 'heif',
   'docx', 'pptx', 'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'psv', 'eml', 'md', 'markdown', 'mdown', 'mkd',
 ]
 

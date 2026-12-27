@@ -283,6 +283,33 @@ same shortcuts as a PDF. What is new since 1.25 is that the document is a
   decodes it in ~0.25 s. Test pictures are generated, not photographed:
   ffmpeg's `testsrc2` through libx265, wrapped in a HEIF container by a small
   script (`__fixtures__/testsrc-64x48*.heic`, one with `irot`).
+- **Right-click on a picture** (page or page list; `PictureMenu`): information,
+  resize, crop and rotate, save this picture. Only information in embed mode,
+  nothing in private mode. The code is `components/picture/` +
+  `services/imageEditRuntime.ts` (lazy); the arithmetic is `imageEdit.ts`, no
+  canvas in it, with `mapPoint` as the one mapping both the drawing
+  (`editMatrix`) and the marks (`remapForEdit`) come from.
+  - **Resize writes a new file** and leaves the document alone. Its dialog is
+    laid out like Windows Photos' at the reader's request: unit, linked width
+    and height, file type, quality, current/new. The new size is measured (the
+    picture is really encoded, 250 ms after the last change), and those bytes
+    are what is saved.
+  - **Crop/turn/mirror changes the document**: a new in-memory source
+    (`edited: true`, named `<name>_edited.<ext>`) replaces the entry in a new
+    manifest, so undo, print and the PDF save need nothing new. The file on
+    disk is never written over unless the reader picks it in the save dialog.
+    HEIC becomes JPEG (PNG with transparency), TIFF/BMP/GIF become PNG:
+    Chromium writes no others. When edited pictures are all that changed
+    (`utils/editedPages.ts`), Ctrl+S and the unsaved prompt save the picture,
+    not a PDF of the folder.
+  - An edit or an undo reopens the collection on the page in view
+    (`stayOnPage`), not on the picture the folder was opened at.
+  - **EXIF** (`services/exif.ts`) is read for the information dialog and carried
+    into the JPEG written, since a canvas drops it. The block is rebuilt from a
+    list of tags, not copied: the old one holds a thumbnail of the uncropped
+    picture, maker notes and an orientation already applied to the pixels.
+    Location is kept.
+  - Over 200 megapixels it refuses, rather than shrinking silently.
 - **Transparency**: the raster stays transparent. On screen a checkerboard sits
   behind pictures that may have alpha (anything but JPEG); thumbnails, print and
   OCR composite onto white (JPEG and the recognizer read empty pixels as black);
@@ -904,7 +931,16 @@ Annotations are stored in **PDF-point space** (independent of zoom/scale).
 - `effectiveZoom = PDF_RENDER_SCALE * zoom` (render scale 1.5 × user zoom)
 - Screen → stored: `toStoredCoords(x, y, effectiveZoom)` → divides by effectiveZoom
 - Stored → screen: `toScreenCoords(x, y, effectiveZoom)` → multiplies by effectiveZoom
-- For pdf-lib export, Y-axis is flipped: `toPdfLibY(pdfJsY, height, pageHeight)`
+- For pdf-lib export, points go through the page's viewport, inverted
+  (`viewportToPdf`: /Rotate and CropBox, y flipped)
+- **A turned stamp, signature or text edit pivots on its top left corner (x/y),
+  clockwise** — Konva's convention, and the stored one. pdf-lib turns
+  counter-clockwise about the bottom left, so `boxPlacement` (pdfExporter)
+  places the turned corner and negates the angle; `drawAnnotations` turns the
+  canvas about x/y. Until Dec 2026 each path had its own pivot: a turned
+  stamp moved in print and in the saved PDF, watermarks sloped the other way in
+  a PDF, and on a page with /Rotate or an offset CropBox even an unturned stamp
+  was saved in the wrong place. `turnedMarks.test.ts` reads the corners back.
 
 ### State management (App.tsx)
 

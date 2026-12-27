@@ -36,6 +36,12 @@ export function reorderEntries(entries: ImageSetEntry[], newOrder: number[]): En
   return { entries: reordered, pageMapping }
 }
 
+/** Page `page` shows another picture; every page stays where it is. */
+export function replaceEntry(entries: ImageSetEntry[], page: number, entry: ImageSetEntry): ImageSetEntry[] {
+  if (!entries[page - 1]) throw new Error('Invalid page')
+  return entries.map((e, i) => (i === page - 1 ? entry : e))
+}
+
 /** Put `added` after page `afterPage` (0 = before the first). */
 export function insertEntries(entries: ImageSetEntry[], afterPage: number, added: ImageSetEntry[]): EntriesResult {
   const at = Math.max(0, Math.min(afterPage, entries.length))

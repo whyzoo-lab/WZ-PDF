@@ -55,6 +55,8 @@ export interface ImageSetView {
   name: string
   /** Page order. */
   entries: ImageSetEntry[]
+  /** Page n's picture was edited here (crop, turn) and is not the file on disk. */
+  isEdited(page: number): boolean
   /** File name of page n's image (1-based). */
   nameOf(page: number): string
   /** Page n's file, as it is on disk. */

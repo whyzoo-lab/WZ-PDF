@@ -27,7 +27,11 @@ import { PasswordPrompt } from './components/modals/PasswordPrompt'
 import { PasswordSetPrompt } from './components/modals/PasswordSetPrompt'
 import type { Annotation, OmitId, PendingStamp } from './types/annotation'
 import type { AppMode, ViewMode } from './types/viewModes'
-import { isFlowKind, isOfficeKind, type ViewerDoc } from './types/viewerDoc'
+import { isFlowKind, isOfficeKind, type ImageSetEntry, type ViewerDoc } from './types/viewerDoc'
+import type { PictureEdit, Size } from './services/imageEdit'
+import { PictureMenu } from './components/picture/PictureMenu'
+import type { PictureTool } from './components/picture/PictureTools'
+import { editedPages } from './utils/editedPages'
 import type { OfficePageInfo, OfficeViewHandle } from './components/office/officeView'
 import type { PdfJob } from './services/officePdf'
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, PAGE_ATTR } from './utils/constants'
@@ -101,6 +105,10 @@ const DocxView = lazy(() => import('./components/office/DocxView').then(m => ({ 
 const SheetView = lazy(() => import('./components/office/SheetView').then(m => ({ default: m.SheetView })))
 const PptxView = lazy(() => import('./components/office/PptxView').then(m => ({ default: m.PptxView })))
 const ComparePanel = lazy(() => import('./components/compare/ComparePanel').then(m => ({ default: m.ComparePanel })))
+const PictureTools = lazy(() => import('./components/picture/PictureTools').then(m => ({ default: m.PictureTools })))
+
+/** The pictures each collection file held once opened — what "unsaved" is measured against. */
+const entriesOfFile = new WeakMap<object, ImageSetEntry[]>()
 
 /**
  * Pull the viewer chunks in as soon as the shell has painted.
@@ -267,9 +275,13 @@ export default function App() {
   // One history over annotations and the document itself: a page edit swaps
   // `file` for the edited bytes, so restoring the old `file` undoes it. Every
   // change goes through the wrappers below, which record the state first.
+  // The reader's page, kept through a change that reloads a picture collection.
+  const currentPageRef = useRef(1)
+  const stayOnPage = useRef<number | null>(null)
   const editSnapshot = useMemo(() => ({ annotations, file }), [annotations, file])
   const restoreSnapshot = useCallback((snap: { annotations: Annotation[]; file: DocumentFile | null }) => {
     replaceAnnotations(snap.annotations)
+    stayOnPage.current = currentPageRef.current
     setFile(snap.file)
   }, [replaceAnnotations])
   const history = useEditHistory(editSnapshot, restoreSnapshot)
@@ -624,9 +636,63 @@ export default function App() {
     commentImport,
     file, fileBytes, pdfDoc, numPages, annotations, kind, documentPassword, savePassword,
     ocrResults: ocr.ocrResults,
-    bytesUnavailable, onSuccess: showToast, onError: showToast, onPdfSaved: markSaved,
+    bytesUnavailable, onSuccess: showToast, onError: showToast, onPdfSaved: markSaved, onPictureSaved: page => pictureSavedRef.current(page),
     getMarkdownText, currentPage,
   })
+
+  // ── Pictures: information, resizing, cropping ─────────────────────────────
+  // An edited picture takes the original's place in the collection, so undo,
+  // print and "save as PDF" need nothing new. When edited pictures are all
+  // that changed, saving means saving the picture, not a PDF of the folder.
+  const images = kind === 'image' ? pdfDoc?.images ?? null : null
+  useEffect(() => { if (file && images) entriesOfFile.set(file, images.entries) }, [file, images])
+  const [writtenPictures, setWrittenPictures] = useState<ReadonlySet<string>>(new Set())
+  const marksUnchanged = lastingAnnotations.length === savedState.annotations.length
+    && lastingAnnotations.every((a, i) => a === savedState.annotations[i])
+  const unsavedPicturesGiven = (written: ReadonlySet<string>): number[] | null => {
+    const saved = savedState.file && entriesOfFile.get(savedState.file)
+    return images && saved && marksUnchanged ? editedPages(saved, images.entries, images.isEdited, written) : null
+  }
+  const unsavedPictures = unsavedPicturesGiven(writtenPictures)
+  const pictureSavedRef = useRef<(page: number) => void>(() => {})
+  useLayoutEffect(() => {
+    pictureSavedRef.current = page => {
+      if (!images?.isEdited(page)) return
+      const written = new Set(writtenPictures).add(images.entries[page - 1].src)
+      setWrittenPictures(written)
+      if (unsavedPicturesGiven(written)?.length === 0) markSaved()
+    }
+  })
+
+  const [pictureMenu, setPictureMenu] = useState<{ x: number; y: number; page: number } | null>(null)
+  const closePictureMenu = useCallback(() => setPictureMenu(null), [])
+  const [pictureTool, setPictureTool] = useState<{ tool: PictureTool; page: number; entry: ImageSetEntry; doc: ViewerDoc } | null>(null)
+  const openPictureTool = (tool: PictureTool, page: number) => {
+    const entry = images?.entries[page - 1]
+    if (entry && pdfDoc) setPictureTool({ tool, page, entry, doc: pdfDoc })
+  }
+  const pictureItems = (page: number) => [
+    { label: t('picture.info'), run: () => openPictureTool('info', page) },
+    ...(chromeless ? [] : [
+      { label: t('picture.resize'), run: () => openPictureTool('resize', page) },
+      { label: t('picture.crop'), run: () => openPictureTool('crop', page) },
+      { label: t('picture.save'), run: () => { void handleSaveOriginal(page) } },
+    ]),
+  ]
+  const pictureLabels = pictureItems(1).map(i => i.label)
+  const applyPictureEdit = async (page: number, r: { entry: ImageSetEntry; size: Size; edit: PictureEdit; natural: Size }) => {
+    if (!images) return
+    const [{ manifestFile }, { replaceEntry }, { remapForEdit }] = await Promise.all([
+      import('./services/imageSet'), import('./services/imageSetOps'), import('./services/imageEdit'),
+    ])
+    recordEdit()
+    replaceAnnotations(remapForEdit(annotationsRef.current, page, r.edit, r.natural))
+    stayOnPage.current = page
+    setCurrentPage(page)
+    setFile(manifestFile(images.name, replaceEntry(images.entries, page, r.entry), page - 1))
+    setPictureTool(null)
+    showToast(t('crop.done', { w: r.size.width, h: r.size.height }))
+  }
 
   // The padlock decides *what saving will do*; it does not save. Otherwise one
   // click meant both "put a password on this" and "write a file now", and there
@@ -655,7 +721,6 @@ export default function App() {
 
   // An image collection edited: its new list replaces it, as new bytes replace
   // a PDF. The reader stays on the picture they were looking at.
-  const currentPageRef = useRef(1)
   const handleImagesOpResult = useCallback((next: File, pageMapping: Map<number, number>) => {
     recordEdit()
     remapAnnotations(pageMapping)
@@ -957,16 +1022,20 @@ export default function App() {
   // network drive showed after 20 s, behind the 39 above it).
   const instantScrollRef = useRef(false)
   useEffect(() => {
-    if (!pdfDoc || startPage <= 1) return
+    if (!pdfDoc) return
+    // An edited (or undone) collection reopens on the picture it was left at.
+    const to = Math.min(kind === 'image' ? stayOnPage.current ?? startPage : startPage, pdfDoc.numPages)
+    stayOnPage.current = null
+    if (to <= 1) return
     // After the fit zoom has settled (debounced in useFitZoom): scrolling first
     // and resizing every page after it lands somewhere else.
     const timer = setTimeout(() => {
       instantScrollRef.current = true
-      setCurrentPage(startPage)
-      setScrollToPage(startPage)
+      setCurrentPage(to)
+      setScrollToPage(to)
     }, 300)
     return () => clearTimeout(timer)
-  }, [pdfDoc, startPage])
+  }, [pdfDoc, startPage, kind])
   // What waits on the "save / don't save / cancel" answer: opening another
   // document, or restarting to install an update.
   const [pendingLeave, setPendingLeave] = useState<{ reason: 'open' | 'update' | 'close'; proceed: () => void } | null>(null)
@@ -1942,14 +2011,16 @@ export default function App() {
 
   // Ctrl+S: the document's own save — the source while editing Markdown, a
   // PDF otherwise (what the save button does), for every format.
-  const handleSaveShortcut = useMemo(() => {
+  const handleSaveShortcut = (() => {
     // An embedded or private viewer saves nothing (Office documents used to
     // slip through here in embed mode, with the save button hidden).
     if (chromeless) return undefined
     if (markdown !== null && appMode === 'editor') return () => { void markdownSaveRef.current?.() }
     if (office !== null) return () => { void handleSaveOfficePdf() }
+    // The edited picture in view, or the first that is not saved yet.
+    if (unsavedPictures?.length) return () => { void handleSaveOriginal(unsavedPictures.includes(currentPage) ? currentPage : unsavedPictures[0]) }
     return pdfDoc || markdown !== null || email ? () => { void handleExportPdf() } : undefined
-  }, [markdown, email, office, appMode, pdfDoc, chromeless, handleExportPdf, handleSaveOfficePdf])
+  })()
 
   // ── Copy / paste a stamp ──────────────────────────────────────────────────
   // For putting the same stamp in the same place on every page: copy it on
@@ -2186,6 +2257,13 @@ export default function App() {
     onCompare: handleCompare,
     redact: redactActions,
     onOptimize: kind === 'pdf' && !chromeless && fileBytes ? () => setOptimizing(false) : undefined,
+    picture: images ? {
+      onInfo: () => openPictureTool('info', pageMostInView() ?? currentPage),
+      ...(chromeless ? {} : {
+        onResize: () => openPictureTool('resize', pageMostInView() ?? currentPage),
+        onCrop: () => openPictureTool('crop', pageMostInView() ?? currentPage),
+      }),
+    } : undefined,
     signatureBadge: signatures.length > 0 ? <SignatureBadge list={signatures} onOpen={() => setShowSignatures(v => !v)} /> : undefined,
     onSign: pdfDoc && !chromeless && !bytesUnavailable ? () => setSignDialog({ busy: false, error: null }) : undefined,
     appearance,
@@ -2283,7 +2361,7 @@ export default function App() {
           onSave={async () => {
             const saved = flowDoc && markdown !== null
               ? await (markdownSaveRef.current?.() ?? Promise.resolve(false))
-              : await handleExportPdf()
+              : unsavedPictures?.length === 1 ? await handleSaveOriginal(unsavedPictures[0]) : await handleExportPdf()
             if (saved) { setPendingLeave(null); pendingLeave.proceed() }
             return saved
           }}
@@ -2354,6 +2432,7 @@ export default function App() {
               onSavePages={!chromeless ? handleSavePages : undefined}
               onInsertImages={kind === 'image' && pdfDoc?.images ? (after, files) => { void handleInsertImages(after, files) } : undefined}
               onSelectionChange={handlePanelSelection}
+              pictureActions={images ? pictureLabels.map((label, i) => ({ label, run: (page: number) => pictureItems(page)[i].run() })) : undefined}
               outline={outline}
               // Comments live on pages, so only page documents; in a document
               // without any, the tab appears once editing is on.
@@ -2399,7 +2478,16 @@ export default function App() {
           }}
           onDoubleClick={handleMainDoubleClick}
           // No "Save image as…" on a page in a private viewer.
-          onContextMenu={locked ? e => e.preventDefault() : undefined}
+          onContextMenu={e => {
+            if (locked) { e.preventDefault(); return }
+            // A picture has a menu of its own; not over the slideshow, where
+            // the menu would lie behind the fullscreen page.
+            if (!images || viewMode === 'fullscreen') return
+            const on = (e.target as Element).closest?.(`[${PAGE_ATTR}]`)
+            if (!on) return
+            e.preventDefault()
+            setPictureMenu({ x: e.clientX, y: e.clientY, page: Number(on.getAttribute(PAGE_ATTR)) })
+          }}
         >
           {/* The document's own heading. There was none anywhere in the viewing
               path, so a screen reader had nothing to navigate by and no name for
@@ -2545,6 +2633,18 @@ export default function App() {
             </ErrorBoundary>
           )}
         </main>
+        {pictureMenu && images && (
+          <PictureMenu at={pictureMenu} label={t('picture.menu')} items={pictureItems(pictureMenu.page)} onClose={closePictureMenu} />
+        )}
+        {pictureTool && pictureTool.doc === pdfDoc && (
+          <Suspense fallback={null}>
+            <PictureTools tool={pictureTool.tool} entry={pictureTool.entry}
+              onApply={r => { applyPictureEdit(pictureTool.page, r).catch((err: unknown) => showToast(t('picture.failed', { error: errorMessage(err) }))) }}
+              onSaved={message => { setPictureTool(null); showToast(message) }}
+              onError={err => { setPictureTool(null); showToast(t('picture.failed', { error: errorMessage(err) })) }}
+              onClose={() => setPictureTool(null)} />
+          </Suspense>
+        )}
         {optimizing !== null && fileBytes && (
           <OptimizeDialog size={fileBytes.byteLength} busy={optimizing} onRun={choice => { void runOptimize(choice) }} onCancel={() => setOptimizing(null)} />
         )}

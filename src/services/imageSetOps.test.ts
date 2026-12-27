@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { deleteEntries, insertEntries, reorderEntries } from './imageSetOps'
+import { deleteEntries, insertEntries, reorderEntries, replaceEntry } from './imageSetOps'
 
 const E = (...ids: string[]) => ids.map(src => ({ src }))
 const ids = (r: { entries: { src: string }[] }) => r.entries.map(e => e.src)
@@ -9,6 +9,11 @@ describe('image collection page operations', () => {
     const r = deleteEntries(E('a', 'b', 'c', 'd'), [2, 4])
     expect(ids(r)).toEqual(['a', 'c'])
     expect([...r.pageMapping]).toEqual([[1, 1], [3, 2]])
+  })
+
+  it('swaps one picture for its edited copy', () => {
+    expect(replaceEntry(E('a', 'b', 'c'), 2, { src: 'B' })).toEqual(E('a', 'B', 'c'))
+    expect(() => replaceEntry(E('a'), 2, { src: 'B' })).toThrow()
   })
 
   it('refuses to delete every page', () => {
