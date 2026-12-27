@@ -2735,7 +2735,7 @@ export default function App() {
           composited onto canvases can take a few seconds; without this the
           user just sees the UI frozen until the system print dialog appears. */}
       {isPrinting && (
-        <div className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center no-print">
+        <div data-wz-dim="0.7" className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center no-print">
           <div className="text-center text-white">
             <div className="animate-spin h-12 w-12 border-4 border-white/80 border-t-transparent rounded-full mx-auto mb-4" />
             <p className="text-base font-medium">{t('print.preparing')}</p>

@@ -941,6 +941,10 @@ Annotations are stored in **PDF-point space** (independent of zoom/scale).
   stamp moved in print and in the saved PDF, watermarks sloped the other way in
   a PDF, and on a page with /Rotate or an offset CropBox even an unturned stamp
   was saved in the wrong place. `turnedMarks.test.ts` reads the corners back.
+- **A watermark's font size is points too.** The screen divided it by the render
+  scale and showed 48 pt as 32 until 1.29.23, while print and the PDF drew 48;
+  it also wrapped a long text that the saved file keeps on one line
+  (`WatermarkNode`).
 
 ### State management (App.tsx)
 
@@ -1153,7 +1157,8 @@ at window creation). A dialog's backdrop cannot cover those buttons (Windows
 draws them), so they sat bright over a dimmed window: every backdrop carries
 `data-wz-dim="<opacity>"` and `services/titleBarDim.ts` darkens the buttons
 by that much while one is open (`titleBarColors(dark, dim)`). A full-height
-dialog leaves the top 32 px free (print preview `pt-10`). Reading colours are a CSS filter on the **page raster
+dialog leaves the top 32 px free (print preview `pt-10`). `backdrops.test.ts`
+fails for a backdrop without it. Reading colours are a CSS filter on the **page raster
 only** — the first canvas of each page's Konva stage — so stamps, signatures
 and markup on their own layers keep their colours; Markdown and mail pages
 (`data-wz-reading-surface`) are filtered whole; never in print. Stored in

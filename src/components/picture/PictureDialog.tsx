@@ -22,7 +22,7 @@ export function PictureDialog({ title, busy = false, wide = false, onClose, chil
     return () => before?.focus?.()
   }, [])
   return (
-    <div data-wz-keys="own" data-wz-dim className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4 pb-4 pt-10 no-print"
+    <div data-wz-keys="own" data-wz-dim="0.6" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4 pb-4 pt-10 no-print"
       onKeyDown={e => {
         e.stopPropagation()
         if (e.key === 'Escape') { e.preventDefault(); if (!busy) onClose() }
