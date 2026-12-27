@@ -8,13 +8,13 @@
 // what the next start finds is what a crash left behind.
 //
 // What is never written: an encrypted document (its contents would sit on disk
-// in the clear), a document paged in by range (too large; it is view-only
-// anyway), and an image collection whose page list was edited (its manifest
-// names pictures by in-memory ids that mean nothing after a restart).
+// in the clear) and a document paged in by range (too large; it is view-only
+// anyway). An image collection's manifest names pictures by in-memory ids, so
+// it is written with its pictures (services/imageSetRecovery.ts).
 
 import { useEffect, useRef } from 'react'
 import { isRangedFile, type DocumentFile } from '../services/documentSource'
-import { IMAGE_SET_MIME } from '../types/viewerDoc'
+import { IMAGE_SET_MIME, type ImageSetEntry } from '../types/viewerDoc'
 import type { Annotation } from '../types/annotation'
 
 export const AUTOSAVE_MS = 15_000
@@ -26,6 +26,10 @@ export interface AutosaveState {
   file: DocumentFile | null
   /** The document as it was opened, before any page edit. */
   openedFile: DocumentFile | null
+  /** The document as last opened or saved; null when nothing on disk matches it. */
+  savedFile: DocumentFile | null
+  /** The pictures a collection had as last opened or saved, when that is known. */
+  savedPictures?: () => ImageSetEntry[] | null
   /** Where it was opened from, when from disk. */
   path?: string
   unsaved: boolean
@@ -40,7 +44,6 @@ export interface AutosaveState {
 export function canAutosave(s: Pick<AutosaveState, 'file' | 'openedFile' | 'encrypted'>): boolean {
   if (!s.file || !s.openedFile || s.encrypted) return false
   if (isRangedFile(s.file)) return false
-  if (s.file !== s.openedFile && s.file.type === IMAGE_SET_MIME) return false
   return s.file.size <= MAX_BODY_BYTES
 }
 
@@ -58,13 +61,23 @@ export function useAutosave(state: AutosaveState, keyRef: { current: string }, k
   // different array.
   const written = useRef<{ key: string; bodyOf: DocumentFile; annotations: readonly Annotation[]; markdown?: string } | null>(null)
   const busy = useRef(false)
+  // A collection too large to write: not read again on every tick.
+  const refused = useRef<DocumentFile | null>(null)
 
   // Saved, undone back to the saved state, or replaced by another document:
   // the entry goes.
   const { unsaved, openedFile } = state
+  const wasUnsaved = useRef(false)
   useEffect(() => {
     const w = written.current
-    if (!w) return
+    const settled = wasUnsaved.current && !unsaved
+    wasUnsaved.current = unsaved
+    if (!w) {
+      // Saved before the first tick: a recovered document's entry is there all
+      // the same, written by the process that crashed.
+      if (settled) void window.electronAPI?.recoveryRemove?.(keyRef.current).catch(() => {})
+      return
+    }
     if (unsaved && keyRef.current === w.key) return
     written.current = null
     // A tab moved to the back with unsaved work keeps its entry: it is still open.
@@ -77,16 +90,25 @@ export function useAutosave(state: AutosaveState, keyRef: { current: string }, k
     if (!api?.recoverySave) return
     const tick = async () => {
       const s = latest.current
-      if (busy.current || !s.unsaved || !canAutosave(s)) return
+      if (busy.current || !s.unsaved || !canAutosave(s) || refused.current === s.file) return
       const key = keyRef.current
       const markdownText = s.markdownText() ?? undefined
       const file = s.file as File
-      const modified = file !== s.openedFile
+      // Against what is on disk, not what was opened: a recovered document is
+      // opened with bytes that were never saved.
+      const modified = file !== s.savedFile
       const prev = written.current?.key === key ? written.current : null
       if (prev && prev.bodyOf === file && prev.annotations === s.annotations && prev.markdown === markdownText) return
       busy.current = true
       try {
-        const body = prev?.bodyOf === file ? null : await file.arrayBuffer()
+        let body: ArrayBuffer | null = null
+        if (prev?.bodyOf !== file) {
+          if (file.type === IMAGE_SET_MIME) {
+            const { packImageSet } = await import('../services/imageSetRecovery')
+            body = await packImageSet(file, s.savedPictures?.() ?? null, MAX_BODY_BYTES)
+            if (!body) { refused.current = file; return }
+          } else body = await file.arrayBuffer()
+        }
         await api.recoverySave!({
           key, name: file.name, path: s.path, modified,
           annotations: s.annotations as unknown[], markdownText,

@@ -357,7 +357,8 @@ export default function App() {
   // Markdown brought back from a recovery entry, shown as unsaved edits.
   const [recoveredMarkdown, setRecoveredMarkdown] = useState<{ file: DocumentFile; text: string } | null>(null)
   useAutosave({
-    file, openedFile: openedDoc?.file ?? null, path: openedDoc?.path, unsaved,
+    file, openedFile: openedDoc?.file ?? null, savedFile: savedState.file,
+    savedPictures: () => (savedState.file && entriesOfFile.get(savedState.file)) || null, path: openedDoc?.path, unsaved,
     encrypted: !!documentPassword, annotations: lastingAnnotations, markdownText: getMarkdownText,
   }, recoveryKeyRef, key => tabsRef.current.some(t => t.snap?.recoveryKey === key && t.snap.unsaved))
 
@@ -1287,14 +1288,23 @@ export default function App() {
       try { bytes = await api.readFile(entry.path) } catch { bytes = null }
     }
     if (!bytes) { showToast(t('recovery.failed', { name: entry.name })); return }
-    const f = new File([bytes], entry.name)
+    const { unpackImageSet } = await import('./services/imageSetRecovery')
+    let pictures: ReturnType<typeof unpackImageSet>
+    try { pictures = unpackImageSet(bytes) } catch { showToast(t('recovery.failed', { name: entry.name })); return }
+    const f = pictures?.file ?? new File([bytes], entry.name)
     const restore = () => {
       openDocument(f, entry.path)
       recoveryKeyRef.current = entry.key
       replaceAnnotations(entry.annotations as Annotation[])
       // Edited pages: the bytes are not what is on disk, so it is unsaved even
       // with no annotations.
-      if (entry.modified) setSavedState(s => ({ ...s, file: null }))
+      if (entry.modified) {
+        // Of a collection the list it had on disk is known, so saving still
+        // means saving the edited picture, not a PDF of the folder.
+        const before = pictures?.saved ? new File([], entry.name) : null
+        if (before) entriesOfFile.set(before, pictures!.saved!)
+        setSavedState(s => ({ ...s, file: before }))
+      }
       setRecoveredMarkdown(entry.markdownText !== undefined ? { file: f, text: entry.markdownText } : null)
       // Claim the entry for this process now, or a normal quit before the next
       // autosave would leave it to be offered again.
@@ -1832,14 +1842,16 @@ export default function App() {
     if (target.kind === 'canceled') return
 
     try {
+      // From what "save as PDF" would write, not the file as opened: the stamps,
+      // comments and filled-in fields on those pages used to be left behind.
       const { extractPages } = await import('./services/pdfPageService')
-      const bytes = await extractPages(fileBytes, pageNums, documentPassword ?? undefined)
+      const bytes = await extractPages((await pdfForSigning()).slice().buffer, pageNums)
       const saved = await saveBlobTo(target, new Blob([bytes], { type: 'application/pdf' }), suggested)
       if (saved) showToast(t('panel.savedSelected', { n: pageNums.length }))
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err))
     }
-  }, [kind, pdfDoc, annotations, ocr.ocrResults, fileBytes, file, documentPassword, bytesUnavailable, showToast])
+  }, [kind, pdfDoc, annotations, ocr.ocrResults, fileBytes, file, pdfForSigning, bytesUnavailable, showToast])
 
   // ── Word / PowerPoint / spreadsheet → PDF ──────────────────────────────────
   // The view lays its document out for paper (OfficeViewHandle.pdfJob) and the
