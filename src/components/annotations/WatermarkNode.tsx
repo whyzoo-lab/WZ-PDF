@@ -1,6 +1,5 @@
 import { Text as KonvaText } from 'react-konva'
 import type { WatermarkAnnotation } from '../../types/annotation'
-import { PDF_RENDER_SCALE } from '../../utils/constants'
 
 interface WatermarkNodeProps {
   annotation: WatermarkAnnotation
@@ -10,21 +9,26 @@ interface WatermarkNodeProps {
 }
 
 export function WatermarkNode({ annotation, effectiveZoom, stageWidth, stageHeight }: WatermarkNodeProps) {
-  const displayFontSize = annotation.fontSize * (effectiveZoom / PDF_RENDER_SCALE)
+  // Points, like everything stored: what print and the saved PDF draw.
+  const fontSize = annotation.fontSize * effectiveZoom
+  // One line, however long, as in the saved file. Konva cuts a line off at the
+  // box's width, so the box is wider than any text of this many letters.
+  const width = Math.max(stageWidth, (annotation.text.length + 1) * fontSize * 1.5)
 
   return (
     <KonvaText
       text={annotation.text}
       x={stageWidth / 2}
       y={stageHeight / 2}
-      width={stageWidth}
+      width={width}
+      wrap="none"
       align="center"
-      fontSize={displayFontSize}
+      fontSize={fontSize}
       fill={annotation.color}
       opacity={annotation.opacity}
       rotation={annotation.rotation}
-      offsetX={stageWidth / 2}
-      offsetY={displayFontSize / 2}
+      offsetX={width / 2}
+      offsetY={fontSize / 2}
       listening={false}
     />
   )
