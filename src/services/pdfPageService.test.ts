@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PDFDocument } from '@cantoo/pdf-lib'
+import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib'
 import { deletePages, extractPages, insertBlankPage, insertPagesFromPdf, reorderPages } from './pdfPageService'
 
 async function makeTestPdf(pageCount: number): Promise<ArrayBuffer> {
@@ -144,6 +144,23 @@ describe('extractPages', () => {
     const bytes = await makeNumberedPdf(3)
     await expect(extractPages(bytes, [])).rejects.toThrow()
     await expect(extractPages(bytes, [7, 8])).rejects.toThrow()
+  })
+
+  it('댓글과 링크를 따라 고르지 않은 쪽이 딸려 가지 않는다', async () => {
+    const src = await PDFDocument.create()
+    const pages = [1, 2, 3].map(i => src.addPage([100 + i, 792]))
+    const ctx = src.context
+    const note = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 9, 9], P: pages[0].ref }))
+    const link = (to: number) => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9], Dest: [pages[to].ref, 'Fit'] }))
+    pages[0].node.set(PDFName.of('Annots'), ctx.obj([note, link(1), link(2)]))
+    const u8 = await src.save()
+    const out = await PDFDocument.load(await extractPages(u8.slice().buffer as ArrayBuffer, [1, 3]))
+    const inFile = out.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'))
+    expect(inFile).toHaveLength(2)
+    // The note stays; the link to page 3 works, the one to page 2 is gone.
+    const annots = out.getPage(0).node.Annots()!.asArray().map(r => out.context.lookup(r, PDFDict))
+    expect(annots.map(a => a.get(PDFName.of('Subtype'))!.toString())).toEqual(['/Text', '/Link'])
+    expect(String(annots[1].lookup(PDFName.of('Dest'))).startsWith(`[ ${out.getPage(1).ref}`)).toBe(true)
   })
 
   it('원본 문서는 그대로 둔다', async () => {

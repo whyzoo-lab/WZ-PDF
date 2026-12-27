@@ -328,6 +328,22 @@ export async function insertDocument(dest: PDFDocument, src: PDFDocument, at: nu
   return { renamed }
 }
 
+/**
+ * Append the given pages (0-based) of `src` to `dest`, and nothing else of it:
+ * links among them keep working, links to pages left behind go, and form
+ * fields stay fields. A plain `copyPages` followed every comment's /P and
+ * every link's destination, so a file of two selected pages also held pages
+ * nobody chose — invisible, and readable by anyone who looked.
+ */
+export async function copySelectedPages(dest: PDFDocument, src: PDFDocument, indexes: number[]): Promise<void> {
+  prepareSource(src)
+  // In one call: page by page would copy shared fonts and images again each time.
+  const copied = await dest.copyPages(src, indexes)
+  for (const page of copied) dest.addPage(page)
+  relinkCopied(dest, copied, i => copied[indexes.indexOf(i)]?.ref)
+  registerFields(dest, src, copied)
+}
+
 // ── Removing pages ──────────────────────────────────────────────────────────
 
 /**

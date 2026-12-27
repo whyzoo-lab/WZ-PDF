@@ -1,6 +1,6 @@
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { loadPdfForWriting } from './pdfLoad'
-import { collectGarbage, insertDocument, pruneRemovedPages, setPageOrder } from './pdfStructure'
+import { collectGarbage, copySelectedPages, insertDocument, pruneRemovedPages, setPageOrder } from './pdfStructure'
 import { t } from '../i18n'
 
 export type PageOpResult = {
@@ -90,11 +90,8 @@ export async function extractPages(
   if (wanted.length === 0) throw new Error(t('pdf.selectPages'))
 
   const newDoc = await PDFDocument.create()
-  // copyPages를 한 번에 호출한다. 페이지마다 부르면 공유 리소스(폰트·이미지)가
-  // 매번 새로 복사되어 결과 파일이 몇 배로 커진다.
-  const copied = await newDoc.copyPages(srcDoc, wanted.map(n => n - 1))
-  for (const page of copied) newDoc.addPage(page)
-  return toArrayBuffer(await newDoc.save())
+  await copySelectedPages(newDoc, srcDoc, wanted.map(n => n - 1))
+  return saveCompact(newDoc)
 }
 
 /**

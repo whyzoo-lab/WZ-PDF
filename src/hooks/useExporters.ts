@@ -395,7 +395,7 @@ export function useExporters({
     setIsExporting(true)
     try {
       const { buildImagesExport } = await import('../services/imageExporter')
-      const out = await buildImagesExport(pdfDoc, numPages, filename)
+      const out = await buildImagesExport(pdfDoc, numPages, filename, annotations)
       if (await saveBlobTo(target, out.blob, out.filename)) {
         onSuccess(t('export.imagesDone', { name: out.filename }))
       }
@@ -405,7 +405,7 @@ export function useExporters({
     } finally {
       setIsExporting(false)
     }
-  }, [pdfDoc, numPages, file, images, baseName, onSuccess, onError])
+  }, [pdfDoc, numPages, annotations, file, images, baseName, onSuccess, onError])
 
   // EXE Viewer:
   //   - Electron: appends the document (see `exeDocument`) onto a copy of the
