@@ -2676,6 +2676,15 @@ from. All three tools share this, so `hwp2pdf` gained folder support too.
 
 Three things that cost real time to learn:
 
+- **Nobody waits for the process to disappear** (`electron/cliStatus.ts`).
+  With every core busy the app took 5-15 s more to go after "Done"; `app.exit`,
+  an immediate exit, TerminateProcess and a higher priority all measured the
+  same, while a small program ended in 50 ms. So the launcher and the MCP
+  server pass a file name in `WZ_READER_STATUS`, the app writes its exit code
+  there once its output is out, and they return at once. Output *piped* into
+  another program still ends only when the process does: it holds the pipe.
+  `window-all-closed` must not quit in this mode: destroying the hidden window
+  ended the app before the code was written, and with exit code 0.
 - **Every wait must be bounded.** `loadURL`, the poll for `window.__wzCli`, the
   engine load and each conversion all have deadlines. Without them the process
   sits with no window and no output and has to be killed from Task Manager.

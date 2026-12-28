@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findAppExecutable, pdfNameFor } from './hwp.js'
+import { findAppExecutable, pdfNameFor, runApp } from './hwp.js'
 
 /**
  * The parts that can be wrong without anything crashing: which executable gets
@@ -53,5 +53,23 @@ describe('output naming', () => {
 
   it('handles Korean names', () => {
     expect(pdfNameFor('C:/docs/과업지시서.hwpx')).toBe('과업지시서.pdf')
+  })
+})
+
+describe('runApp', () => {
+  // On a busy computer the app needs ten seconds and more to disappear after
+  // its work is done; the server used to sit those out.
+  const app = (body: string) => ['-e', body]
+  it('answers when the app reports its result, not when the process is gone', async () => {
+    const started = Date.now()
+    const run = await runApp(process.execPath, app(
+      "process.stdout.write('converted'); process.stderr.write('note'); setTimeout(() => require('fs').writeFileSync(process.env.WZ_READER_STATUS, '3'), 100); setTimeout(() => {}, 6000)"))
+    expect(run).toEqual({ code: 3, stdout: 'converted', stderr: 'note' })
+    expect(Date.now() - started).toBeLessThan(4000)
+  })
+
+  it('still goes by the process when it ends without a report', async () => {
+    const run = await runApp(process.execPath, app("process.stderr.write('crashed'); process.exit(5)"))
+    expect(run).toEqual({ code: 5, stdout: '', stderr: 'crashed' })
   })
 })

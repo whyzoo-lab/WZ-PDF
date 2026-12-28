@@ -56,11 +56,22 @@ static class WzConvert
         // handles, so its stdout/stderr land straight in the caller's terminal.
         psi.UseShellExecute = false;
 
+        // The app writes its exit code here once its output is out
+        // (electron/cliStatus.ts). With every core busy the process takes
+        // seconds more to disappear; the prompt comes back without them. An app
+        // that ends without writing it is waited for.
+        string status = Path.Combine(Path.GetTempPath(), "wz-reader-status-" + Guid.NewGuid().ToString("N"));
+        psi.EnvironmentVariables["WZ_READER_STATUS"] = status;
+
         try
         {
             using (Process child = Process.Start(psi))
             {
-                child.WaitForExit();
+                while (!child.WaitForExit(30))
+                {
+                    int code;
+                    if (File.Exists(status) && int.TryParse(File.ReadAllText(status), out code)) return code;
+                }
                 return child.ExitCode;
             }
         }
@@ -68,6 +79,10 @@ static class WzConvert
         {
             Console.Error.WriteLine(tool + ": could not start the converter — " + ex.Message);
             return 2;
+        }
+        finally
+        {
+            try { File.Delete(status); } catch (Exception) { }
         }
     }
 

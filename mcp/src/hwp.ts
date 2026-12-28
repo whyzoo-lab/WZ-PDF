@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { copyFile, mkdtemp, readdir, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -57,6 +58,11 @@ export function pdfNameFor(inputPath: string): string {
   return basename(inputPath, extname(inputPath)) + '.pdf'
 }
 
+/**
+ * Run the app and answer as soon as it has reported its result — on a busy
+ * computer it takes seconds more to disappear (electron/cliStatus.ts). An app
+ * that ends without reporting (a crash, an older one) is waited for as before.
+ */
 export function runApp(exe: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   // ELECTRON_RUN_AS_NODE must not reach the child. The shipped server is itself
   // started through the app binary with that variable set (it is how the server
@@ -64,14 +70,29 @@ export function runApp(exe: string, args: string[]): Promise<{ code: number; std
   // the app as plain Node, which rejects --hwp2pdf as a bad option.
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
+  const status = join(tmpdir(), `wz-reader-status-${randomUUID()}`)
+  env.WZ_READER_STATUS = status
 
   return new Promise(resolve_ => {
-    execFile(exe, args, { timeout: CONVERT_TIMEOUT_MS, windowsHide: true, env }, (error, stdout, stderr) => {
+    const child = execFile(exe, args, { timeout: CONVERT_TIMEOUT_MS, windowsHide: true, env }, (error, stdout, stderr) => {
+      clearInterval(poll)
+      rmSync(status, { force: true })
       const code = error && typeof (error as NodeJS.ErrnoException & { code?: number }).code === 'number'
         ? Number((error as unknown as { code: number }).code)
         : error ? 1 : 0
       resolve_({ code, stdout: String(stdout), stderr: String(stderr) })
     })
+    let out = '', err = ''
+    child.stdout?.on('data', d => { out += d })
+    child.stderr?.on('data', d => { err += d })
+    const poll = setInterval(() => {
+      if (!existsSync(status)) return
+      clearInterval(poll)
+      const code = Number(readFileSync(status, 'utf8'))
+      rmSync(status, { force: true })
+      // What the app wrote last may still be in the pipe.
+      setTimeout(() => resolve_({ code: Number.isInteger(code) ? code : 1, stdout: out, stderr: err }), 50)
+    }, 50)
   })
 }
 

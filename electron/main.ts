@@ -19,6 +19,7 @@ import {
   type TemplateManifest,
 } from './viewerTemplate'
 import { cliToolName, hasCliFlag, runCli } from './cliRunner'
+import { reportExit } from './cliStatus'
 import { setBoost as setTtsBoost, shutdown as shutdownTts, synthesize as synthesizeSpeech, synthesizeBatch as synthesizeSpeechBatch } from './ttsEngine'
 import { downloadModel, isVoiceId, modelStatus } from './ttsModel'
 import {
@@ -1037,6 +1038,9 @@ app.whenReady().then(async () => {
     const page = app.isPackaged
       ? 'app://bundle/app.html?cli=1'
       : 'http://localhost:5173/app.html?cli=1'
+    // `topdf -h | head`: writing to a reader that has gone is not an error to
+    // put a dialog up for, which is what Electron does with an unhandled one.
+    for (const out of [process.stdout, process.stderr]) out.on('error', () => {})
     let code = 1
     try {
       code = await runCli(process.argv, page)
@@ -1045,6 +1049,7 @@ app.whenReady().then(async () => {
       process.stderr.write(`${tool} failed: ${err instanceof Error ? err.message : String(err)}
 `)
     }
+    await reportExit(code)
     app.exit(code)
     return
   }
@@ -1098,6 +1103,9 @@ app.on('open-file', (event, filePath) => {
 })
 
 app.on('window-all-closed', () => {
+  // A converter closes its hidden window before it has given its exit code;
+  // quitting here ended it first, and with 0 whatever had failed.
+  if (hasCliFlag(process.argv)) return
   if (process.platform !== 'darwin') app.quit()
 })
 
