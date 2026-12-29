@@ -3,26 +3,52 @@ import type { HwpDocument } from '@rhwp/core'
 import type { ViewerDoc, ViewerPage, HwpTextRun } from '../types/viewerDoc'
 
 /** One run as emitted by rhwp's getPageTextLayout JSON. */
-interface RhwpRun { text: string; x: number; y: number; w: number; h: number }
+interface RhwpRun {
+  text: string; x: number; y: number; w: number; h: number
+  /** What is drawn where it is not `text`: a number the document generates
+   *  (a caption's, a footnote's), for which `text` holds only a blank. */
+  displayText?: string
+}
 
 interface Bbox { x: number; y: number; width: number; height: number }
 
-/** Walk a getPageLayerTree JSON and return the first embedded-image bbox, if any.
- *  bbox is in scale-1 page px (same space as renderPageToCanvas at scale 1). */
-function firstImageBbox(node: unknown): Bbox | null {
-  if (Array.isArray(node)) {
-    for (const n of node) { const b = firstImageBbox(n); if (b) return b }
-    return null
-  }
-  if (node && typeof node === 'object') {
-    const o = node as Record<string, unknown>
-    if (o.type === 'image' && o.bbox && typeof o.bbox === 'object') {
-      const b = o.bbox as Bbox
-      if (typeof b.x === 'number' && typeof b.width === 'number') return b
+/** What the app needs of a page's layer tree; boxes in scale-1 page px, the
+ *  space renderPageToCanvas draws in at scale 1. */
+interface PageMarks {
+  /** The first embedded picture, null when the page has none. */
+  image: Bbox | null
+  /** Footnote and endnote marks in the body; the text layout leaves them out. */
+  notes: HwpTextRun[]
+}
+
+function readMarks(tree: unknown): PageMarks {
+  const marks: PageMarks = { image: null, notes: [] }
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return
+    const { type, bbox, text } = node as { type?: unknown; bbox?: Bbox; text?: unknown }
+    if (bbox && typeof bbox.x === 'number' && typeof bbox.width === 'number') {
+      if (type === 'image') marks.image ??= bbox
+      else if (type === 'footnoteMarker' && typeof text === 'string' && text) {
+        marks.notes.push({ text, x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height })
+      }
     }
-    for (const k in o) { if (k === 'base64') continue; const b = firstImageBbox(o[k]); if (b) return b }
+    for (const child of Object.values(node)) walk(child)
   }
-  return null
+  walk(tree)
+  return marks
+}
+
+/** The runs with each note mark at its place in the reading order. */
+function withNotes(runs: HwpTextRun[], notes: HwpTextRun[]): HwpTextRun[] {
+  const out = [...runs]
+  for (const note of notes) {
+    const middle = note.y + note.height / 2
+    const onLine = (r: HwpTextRun) => r.y <= middle && middle <= r.y + r.height
+    const before = out.findLastIndex(r => onLine(r) && r.x < note.x)
+    const first = before < 0 ? out.findIndex(onLine) : before + 1
+    out.splice(first < 0 ? out.length : first, 0, note)
+  }
+  return out
 }
 
 /** Fraction of non-(near-white) pixels in a canvas region. */
@@ -47,8 +73,8 @@ function paintedFraction(canvas: HTMLCanvasElement, x: number, y: number, w: num
  */
 export function createHwpViewerDoc(doc: HwpDocument): ViewerDoc {
   const naturalCache = new Map<number, { width: number; height: number }>()
-  // Per-page embedded-image bbox (null = page has no picture), parsed once.
-  const imageBboxCache = new Map<number, Bbox | null>()
+  // Per page, parsed once.
+  const marksCache = new Map<number, PageMarks>()
 
   /** Scale-1 page size, read once and cached; a throwaway render if rhwp will not say. */
   function natural(idx0: number): { width: number; height: number } {
@@ -72,13 +98,14 @@ export function createHwpViewerDoc(doc: HwpDocument): ViewerDoc {
     return vp
   }
 
-  function imageBbox(idx0: number): Bbox | null {
-    const hit = imageBboxCache.get(idx0)
-    if (hit !== undefined) return hit
-    let bbox: Bbox | null = null
-    try { bbox = firstImageBbox(JSON.parse(doc.getPageLayerTree(idx0))) } catch { /* none */ }
-    imageBboxCache.set(idx0, bbox)
-    return bbox
+  function marksOf(idx0: number): PageMarks {
+    const hit = marksCache.get(idx0)
+    if (hit) return hit
+    let marks: PageMarks = { image: null, notes: [] }
+    // Without the bytes of pictures and fonts: 3-4 times faster than the whole tree.
+    try { marks = readMarks(JSON.parse(doc.getPageLayerTreeWithProfile(idx0, 'screen', true, true))) } catch { /* none */ }
+    marksCache.set(idx0, marks)
+    return marks
   }
 
   /**
@@ -94,7 +121,7 @@ export function createHwpViewerDoc(doc: HwpDocument): ViewerDoc {
    * compositing, which would double-draw and produce a misplaced gray blob.
    */
   async function ensureImagePainted(idx0: number, canvas: HTMLCanvasElement, scale: number): Promise<void> {
-    const bbox = imageBbox(idx0)
+    const bbox = marksOf(idx0).image
     if (!bbox) return // no picture on this page
     for (let i = 0; i < 18; i++) { // ≤ ~1.5 s, then give up gracefully
       if (paintedFraction(canvas, bbox.x * scale, bbox.y * scale, bbox.width * scale, bbox.height * scale) > 0.1) return
@@ -112,14 +139,15 @@ export function createHwpViewerDoc(doc: HwpDocument): ViewerDoc {
       const idx0 = pageNumber - 1
       try {
         const parsed = JSON.parse(doc.getPageTextLayout(idx0)) as { runs?: RhwpRun[] }
-        return (parsed.runs ?? [])
+        const runs = (parsed.runs ?? [])
+          .map(r => ({ text: r.displayText || r.text, x: r.x, y: r.y, width: r.w, height: r.h }))
           .filter(r => r.text && r.text.length > 0)
-          .map(r => ({ text: r.text, x: r.x, y: r.y, width: r.w, height: r.h }))
+        return withNotes(runs, marksOf(idx0).notes)
       } catch {
         return []
       }
     },
-    pageHasImages: (pageNumber: number) => imageBbox(pageNumber - 1) !== null,
+    pageHasImages: (pageNumber: number) => marksOf(pageNumber - 1).image !== null,
     getPage: async (pageNumber: number): Promise<ViewerPage> => {
       const idx0 = pageNumber - 1
       return {

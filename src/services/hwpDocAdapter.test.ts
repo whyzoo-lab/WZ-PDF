@@ -40,3 +40,46 @@ describe('hwpDocAdapter', () => {
     expect(await page.getTextContent()).toEqual({ items: [] })
   })
 })
+
+// The shapes rhwp 0.9.3 emits, taken from a real HWP with footnotes and captions.
+describe('numbers the document generates', () => {
+  const run = (text: string, x: number, y: number, w: number, displayText?: string) => ({ text, x, y, w, h: 12, ...(displayText ? { displayText } : {}) })
+  const doc = (runs: unknown[], tree: unknown) => ({
+    ...fakeDoc(),
+    getPageTextLayout: () => JSON.stringify({ runs }),
+    getPageLayerTreeWithProfile: vi.fn(() => JSON.stringify(tree)),
+  })
+  const marker = (text: string, x: number, y: number) => ({ type: 'footnoteMarker', text, bbox: { x, y, width: 10, height: 12 } })
+  const textOf = async (d: unknown) => (await createHwpViewerDoc(d as never).getPageText!(1)).map(r => r.text)
+
+  it('reads a caption and a footnote number as shown, not as the blank kept for it', async () => {
+    const d = doc([run('그림 ', 306, 448, 30), run(' ', 336, 448, 7, '1'), run(' 화면', 343, 448, 40)], {})
+    expect((await textOf(d)).join('')).toBe('그림 1 화면')
+  })
+
+  it('puts a footnote mark where it stands in the line', async () => {
+    const d = doc(
+      [run('첫 줄', 50, 100, 60), run('플라스틱 액체', 50, 120, 80), run('와 같은', 140, 120, 50), run('다음 줄', 50, 140, 60)],
+      { root: { children: [{ ops: [marker('1)', 130, 120), marker('2)', 110, 140)] }] } },
+    )
+    expect(await textOf(d)).toEqual(['첫 줄', '플라스틱 액체', '1)', '와 같은', '다음 줄', '2)'])
+  })
+
+  it('puts a mark that opens its line before the line, and keeps one with no line at all', async () => {
+    const d = doc([run('앞', 50, 100, 20), run('뒤', 70, 120, 20)], { ops: [marker('문1）', 50, 120), marker('9)', 50, 400)] })
+    expect(await textOf(d)).toEqual(['앞', '문1）', '뒤', '9)'])
+  })
+
+  it('keeps the text when the marks cannot be read', async () => {
+    const d = { ...doc([run('본문', 0, 0, 20)], {}), getPageLayerTreeWithProfile: () => { throw new Error('no') } }
+    expect(await textOf(d)).toEqual(['본문'])
+  })
+
+  it('asks for the page tree once, without the picture bytes', async () => {
+    const d = doc([run('본문', 0, 0, 20)], { type: 'image', bbox: { x: 1, y: 1, width: 5, height: 5 } })
+    const v = createHwpViewerDoc(d as never)
+    await v.getPageText!(1)
+    expect(v.pageHasImages!(1)).toBe(true)
+    expect(d.getPageLayerTreeWithProfile.mock.calls).toEqual([[0, 'screen', true, true]])
+  })
+})

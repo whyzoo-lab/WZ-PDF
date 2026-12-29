@@ -149,9 +149,25 @@ re-paginated. The script that did it compares 0.8.2 and a candidate installed
 outside the project, in plain Node: load each `rhwp.js` with `initSync`, join
 `getPageTextLayout` runs per document, and diff the character multisets.
 
+**0.9.3 was taken (Dec 2026)**, after the same comparison over 319 documents.
+0.8.2 put a second inline table of a paragraph beside the first instead of on
+its own line (`ls[1]` in the file), off the paper; fixed upstream in 0.8.7. Text
+off the paper: 31 documents before, 1 after. Page counts matching Hancom's own
+PDFs: 135 → 137 of 139. HWP → HWPX no longer drops heading numbers and bullets.
+Runs that look lost in the multiset diff are numbers the engine now reports
+apart, or duplicates 0.8.2 emitted, so check a loss against the drawing (SVG)
+before calling it one. Two things the adapter does for it:
+- `getPageTextLayout` leaves a blank in `text` where a generated number is drawn
+  (`그림 1`, a footnote's number) and gives the number as **`displayText`**.
+- Footnote marks in the body are only in the layer tree (`footnoteMarker`);
+  `withNotes` puts them back at their place in the line.
+The page tree is read with `getPageLayerTreeWithProfile(i, 'screen', true, true)`,
+without picture and font bytes: 3-4x faster, once per page. The cost: the wasm
+is 30 MB (7 before), the first page of a document comes ~0.3 s later and memory
+is ~60 MB up. Its fonts' licences ship in `dist/hwp/notices/` (`setup:hwp`).
+
 **Dependency round, Dec 2026.** Everything was brought to its latest release
-except TypeScript (below) and rhwp (0.9.2 is out; it needs the character
-comparison above before it may replace 0.8.2, and that was not run). Majors
+except TypeScript (below) and rhwp (taken later, above). Majors
 taken: Electron 45 (Chromium 156), pkijs 4 + asn1js 4, fontkit 3, hucre 1.4,
 pptx-renderer 1.4, jest-dom 8; pdfjs went to 6.5 and onnxruntime to 1.31.
 Checked in the packaged build over CDP with made-up files: a PDF with text
@@ -2702,7 +2718,7 @@ Three things that cost real time to learn:
   initialiser (that one fetches the wasm by URL, meaningless outside a browser),
   and the glue must ship with a `package.json` marking it as ESM or Node prints
   a `MODULE_TYPELESS_PACKAGE_JSON` warning straight into the tool's output.
-  Packaging ships **only the ~340 KB glue** (`extraResources`); the 7 MB wasm is
+  Packaging ships **only the ~690 KB glue** (`extraResources`); the 30 MB wasm is
   the renderer's own asarUnpack'd copy under `dist/hwp/`.
 - **Never hand-patch `release/win-unpacked/resources/app.asar` to test a
   change.** electron-builder stamps an integrity hash into the exe (`updating

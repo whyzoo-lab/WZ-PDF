@@ -46,7 +46,7 @@
     "@aiden0z/pptx-renderer": "1.4.0",
     "@cantoo/pdf-lib": "^2.9.1",
     "@paddleocr/paddleocr-js": "^0.4.2",
-    "@rhwp/core": "0.8.2",
+    "@rhwp/core": "0.9.3",
     "asn1js": "4.1.0",
     "docx-preview": "0.4.1",
     "dompurify": "^3.4.17",

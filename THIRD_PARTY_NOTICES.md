@@ -133,6 +133,23 @@ and the GPL-3.0 it builds on), shipped with the app as
 
 ---
 
+## rhwp (`@rhwp/core`) — MIT, with components under their own licences
+
+> Copyright (c) Edward Kim and the rhwp contributors. Source:
+> <https://github.com/edwardkim/rhwp>. Used **unmodified** to open, draw and
+> convert HWP / HWPX.
+>
+> Its WebAssembly file contains third-party code (Apache-2.0, MIT, BSD, zlib)
+> and font data under the SIL Open Font License 1.1 and the GUST Font License
+> (Noto Sans Math, Noto Sans Symbols 2, Source Han Serif K, Latin Modern Math),
+> and glyph widths measured from URW Nimbus Roman, not the font itself.
+
+All licences and notices as published by the project: the `notices` folder
+beside the engine — `resources/app.asar.unpacked/dist/hwp/notices/` in the
+installed app, `hwp/notices/` on the web
+
+---
+
 ## PdfCraft — Apache License 2.0 / MIT (designs and algorithms adapted)
 
 > Copyright the PdfCraft contributors. Source: <https://github.com/storytold/pdfcraft>,

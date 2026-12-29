@@ -145,7 +145,7 @@
   // change. Hashed filenames are matched by glob.
   "asarUnpack": [
     "dist/ocr/**",              // PP-OCR models (~56 MB)
-    "dist/hwp/**",              // rhwp wasm (~5.7 MB)
+    "dist/hwp/**",              // rhwp wasm (~30 MB) and its licence notices
     "dist/wasm/**",             // pdfjs image decoders
     "dist/assets/*.wasm",       // onnxruntime + rhwp wasm emitted by Vite
     "dist/assets/ocrEngine-*.js",
@@ -238,7 +238,7 @@
   // node_modules/ directory, and the server ships without the pdfjs files it
   // imports — it then dies on startup with "DOMMatrix is not defined".
   // rhwp's JS glue, for the main process's window-less HWP ⇄ HWPX converter
-  // (electron/hwpxCliBackend.ts). Only the ~340 KB glue ships here; the 7 MB
+  // (electron/hwpxCliBackend.ts). Only the ~690 KB glue ships here; the 30 MB
   // wasm it initialises is the renderer's own asarUnpack'd copy under
   // dist/hwp/, so the installer carries it once. Staged by
   // scripts/copy-hwp-wasm.cjs, together with the package.json that marks it as
