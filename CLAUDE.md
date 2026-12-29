@@ -95,7 +95,11 @@ to — the technique OCR layers use. Two details matter:
 - Run size comes from the **measured run width**, not its height: the text is
   invisible so vertical distortion never shows, while matching the width keeps
   selection highlights aligned with the glyphs.
-- Noto Sans KR is embedded **subsetted**, and a run whose glyphs the font lacks
+- **Characters Noto lacks go into a font that only names them**
+  (`glyphlessFont.ts`: Type 3, empty glyphs, a ToUnicode map). They do not fail
+  with Noto, they become its glyph 0 and copy as U+0000: ❍, ∙ and Hancom's
+  private-use circled digits did so in 7 of 20 real documents.
+- Noto Sans KR is embedded **subsetted**, and a run that cannot be encoded
   is skipped rather than failing the whole export. Subsetting goes through
   **`fontkit` v2**, not `@pdf-lib/fontkit` — see "Korean text in saved PDFs".
 

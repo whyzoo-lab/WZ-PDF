@@ -1,5 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, PDFRef, rgb, degrees, StandardFonts, LineCapStyle } from '@cantoo/pdf-lib'
 import { loadPdfForWriting } from './pdfLoad'
+import { addGlyphlessFont, charactersOf, glyphlessWidth, splitByFont, type DrawGlyphless } from './glyphlessFont'
 import { BASELINE_RATIO, type PlacedRun } from './ocrTextLayer'
 import type { OcrWord } from '../types/ocr'
 import type { Annotation, FillAnnotation, FormValue } from '../types/annotation'
@@ -98,26 +99,38 @@ export async function embedTextFont(pdfDoc: PDFDocument): Promise<PDFFont> {
  * selection highlights aligned with the glyphs underneath.
  */
 export function drawInvisibleRuns(page: PDFPage, font: PDFFont, runs: PlacedRun[]): void {
+  const has = charactersOf(font)
+  // Characters the font lacks go into one that only names them (glyphlessFont).
+  const lacking = runs.flatMap(run => splitByFont(stripControlChars(run.text), has).filter(p => p.missing).map(p => p.text)).join('')
+  const drawGlyphless: DrawGlyphless | null = lacking ? addGlyphlessFont(page, lacking) : null
   for (const run of runs) {
     // Drop control characters — they have no glyph and abort encoding.
     const text = stripControlChars(run.text).trim()
     if (!text || run.height <= 0) continue
     try {
-      const unit = font.widthOfTextAtSize(text, 100)
+      const parts = splitByFont(text, has).map(part => ({
+        ...part,
+        unit: part.missing
+          ? [...part.text].reduce((sum, ch) => sum + glyphlessWidth(ch) / 10, 0)
+          : font.widthOfTextAtSize(part.text, 100),
+      }))
+      const unit = parts.reduce((sum, part) => sum + part.unit, 0)
       const size = unit > 0
         ? Math.min(Math.max((run.width / unit) * 100, 1), run.height * 2)
         : run.height * 0.8
-      page.drawText(text, {
-        x: run.x,
-        y: run.y,
-        size,
-        font,
-        rotate: degrees(run.angle),
-        opacity: 0, // present and selectable, but never painted
-      })
+      const turn = (run.angle * Math.PI) / 180
+      let along = 0
+      for (const part of parts) {
+        const x = run.x + along * Math.cos(turn)
+        const y = run.y + along * Math.sin(turn)
+        if (part.missing) drawGlyphless?.(part.text, x, y, size, run.angle)
+        // Present and selectable, but never painted.
+        else page.drawText(part.text, { x, y, size, font, rotate: degrees(run.angle), opacity: 0 })
+        along += (part.unit / 100) * size
+      }
     } catch {
-      // A glyph the font lacks (emoji, rare CJK) must not fail the export —
-      // that run simply stays unselectable.
+      // Text that cannot be encoded must not fail the export — that run simply
+      // stays unselectable.
     }
   }
 }
