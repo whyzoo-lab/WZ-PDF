@@ -175,7 +175,7 @@ function PdfPageInner({
       .then(runs => {
         if (cancelled) return
         setHwpWords(runs.map(r => ({
-          text: r.text, score: 1, x: r.x, y: r.y, width: r.width, height: r.height, rotation: 0,
+          text: r.text, score: 1, x: r.x, y: r.y, width: r.width, height: r.height, rotation: 0, charX: r.charX,
         })))
       })
       .catch(() => { if (!cancelled) setHwpWords([]) })

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react
 import { TextLayer } from 'pdfjs-dist'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { ViewerDoc } from '../../types/viewerDoc'
+import { highlightParts, type HighlightPart } from '../../services/highlightParts'
 
 export interface TextEditCommit {
   /** New text content typed by the user. */
@@ -15,10 +16,29 @@ export interface TextEditCommit {
   fontSize: number
 }
 
+/** `text` in nodes, with a <mark> round each part (parts in order, not overlapping). */
+function markedNodes(text: string, parts: readonly HighlightPart[]): Node[] {
+  const nodes: Node[] = []
+  let at = 0
+  for (const { from, to, active } of parts) {
+    if (from > at) nodes.push(document.createTextNode(text.slice(at, from)))
+    const mark = document.createElement('mark')
+    mark.className = active ? 'wz-search-hl wz-search-hl-active' : 'wz-search-hl'
+    mark.textContent = text.slice(from, to)
+    nodes.push(mark)
+    at = Math.min(to, text.length)
+  }
+  if (at < text.length) nodes.push(document.createTextNode(text.slice(at)))
+  return nodes
+}
+
 /** A search hit on this page, expressed as a span (text-item) index range. */
 export interface TextLayerHighlight {
   itemStart: number
   itemEnd: number
+  /** First character in the first item, end in the last; the whole items without. */
+  startChar?: number
+  endChar?: number
   active: boolean
   /**
    * Which match this is in the whole document. Scrolling keys on it, so the
@@ -157,9 +177,9 @@ export function PdfTextLayer({
   // ── Search highlights ─────────────────────────────────────────────────────
   // A match's item indices name elements in `textDivsRef` (see there — it is
   // NOT the nth child span; that assumption put every highlight on the wrong
-  // words). We background the matched elements (text is transparent, so the
-  // background shows as a highlight aligned with the glyphs) and scroll the
-  // active match into view.
+  // words). The matched characters are wrapped in a <mark> inside their element,
+  // as pdf.js's own viewer does: it takes the element's stretch, zoom and turn
+  // with it. The active match is scrolled into view.
   //
   // **Once per match.** This effect re-runs far more often than the active
   // match changes — whenever the highlight arrays are rebuilt and whenever the
@@ -170,33 +190,31 @@ export function PdfTextLayer({
   // 4800 px with find closed moved it 0 px with find open, while
   // `scrollIntoView` fired 6 times from here.
   const scrolledToRef = useRef<number | null>(null)
+  /** Elements that hold <mark>s now. */
+  const markedRef = useRef<HTMLElement[]>([])
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const spans = textDivsRef.current
 
-    // Clear any previous highlight classes.
-    spans.forEach(s => s.classList.remove('wz-search-hl', 'wz-search-hl-active'))
+    // Put the text of what was marked before back in one piece.
+    for (const span of markedRef.current) span.replaceChildren(span.textContent ?? '')
+    markedRef.current = []
     if (!highlights || highlights.length === 0) {
       scrolledToRef.current = null
       return
     }
 
-    let activeSpan: HTMLElement | null = null
-    let activeIndex: number | null = null
-    for (const h of highlights) {
-      if (h.active) activeIndex = h.index
-      for (let i = h.itemStart; i <= h.itemEnd && i < spans.length; i++) {
-        const span = spans[i]
-        // pdfjs never attaches an empty-string item's element.
-        if (!span || !span.isConnected) continue
-        span.classList.add('wz-search-hl')
-        if (h.active) {
-          span.classList.add('wz-search-hl-active')
-          activeSpan ??= span
-        }
-      }
+    const activeIndex = highlights.find(h => h.active)?.index ?? null
+    for (const [i, parts] of highlightParts(highlights)) {
+      const span = spans[i]
+      // pdfjs never attaches an empty-string item's element.
+      if (!span || !span.isConnected) continue
+      span.replaceChildren(...markedNodes(span.textContent ?? '', parts))
+      markedRef.current.push(span)
     }
+    const activeMark = el.querySelector('.wz-search-hl-active')
+
     // The active match is on another page now: forget, so coming back to this
     // one scrolls again.
     if (activeIndex === null) {
@@ -205,11 +223,11 @@ export function PdfTextLayer({
     }
     // No span yet means the layer has not rendered; renderNonce re-runs this
     // once it has, and the scroll happens then.
-    if (activeSpan && scrolledToRef.current !== activeIndex) {
+    if (activeMark && scrolledToRef.current !== activeIndex) {
       scrolledToRef.current = activeIndex
       // Bring the active match into view (the inner PDF scroll container
       // scrolls; App's scroll-pin guard absorbs any stray window scroll).
-      activeSpan.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      activeMark.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
   }, [highlights, renderNonce])
 
@@ -220,8 +238,9 @@ export function PdfTextLayer({
     if (!el) return
 
     const handler = (e: MouseEvent) => {
-      const tgt = e.target as HTMLElement | null
-      if (!tgt || tgt.tagName !== 'SPAN' || !el.contains(tgt)) return
+      // The text element, also when a find highlight inside it was clicked.
+      const tgt = (e.target as Element | null)?.closest('span')
+      if (!tgt || !el.contains(tgt)) return
       e.preventDefault()
       e.stopPropagation()
 

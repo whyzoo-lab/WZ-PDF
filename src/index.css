@@ -229,12 +229,16 @@ canvas {
   color: transparent;
 }
 
-/* Search highlights — background behind the transparent glyphs. */
-.pdf-text-layer > span.wz-search-hl {
+/* Search highlights — background behind the transparent glyphs. An inline
+   <mark> would be as tall as the font's ascent and descent; as a block of
+   line-height 1 it is as tall as its line. */
+.pdf-text-layer mark.wz-search-hl {
+  display: inline-block;
+  color: inherit;
   background: rgba(251, 191, 36, 0.45);   /* amber */
   border-radius: 2px;
 }
-.pdf-text-layer > span.wz-search-hl-active {
+.pdf-text-layer mark.wz-search-hl-active {
   background: rgba(249, 115, 22, 0.75);   /* orange — current match */
 }
 

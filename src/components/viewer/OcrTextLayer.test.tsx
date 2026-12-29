@@ -26,8 +26,8 @@ describe('OcrTextLayer', () => {
         highlights={[{ itemStart: 1, itemEnd: 1, active: true, index: 0 }]} />,
     )
     const spans = container.querySelectorAll<HTMLElement>(':scope > div > span')
-    expect(spans[0].className).not.toMatch(/wz-search-hl/)
-    expect(spans[1].className).toMatch(/wz-search-hl-active/)
+    expect(spans[0].querySelector('.wz-search-hl')).toBeNull()
+    expect(spans[1].querySelector('.wz-search-hl-active')).not.toBeNull()
   })
 
   it('cannot be scrolled by bringing a match into view (overflow clip, not hidden)', () => {
@@ -76,11 +76,22 @@ describe('OcrTextLayer bringing the current match into view', () => {
       const layer = (h: ReturnType<typeof hl>, scale = 1) => <OcrTextLayer words={words} scale={scale} width={100} height={100} highlights={h} />
       const { rerender } = render(layer(hl(1, 0)))
       expect(scroll).toHaveBeenCalledTimes(1)
-      expect((scroll.mock.contexts[0] as HTMLElement).textContent).toBe('나')
+      expect((scroll.mock.contexts[0] as HTMLElement).closest('span')!.textContent).toBe('나')
       rerender(layer(hl(1, 0), 2))                 // a render is not a new match
       expect(scroll).toHaveBeenCalledTimes(1)
       rerender(layer(hl(2, 1)))
       expect(scroll).toHaveBeenCalledTimes(2)
     } finally { Element.prototype.scrollIntoView = original }
   })
+})
+
+it('marks only the matched part of a line', () => {
+  const line: OcrWord[] = [{ text: '계속 증가', score: 1, x: 0, y: 0, width: 100, height: 20, rotation: 0, charX: [0, 30, 60, 70, 85, 100] }]
+  const { container } = render(<OcrTextLayer words={line} scale={2} width={200} height={200}
+    highlights={[{ itemStart: 0, itemEnd: 0, startChar: 3, endChar: 5, active: true, index: 0 }]} />)
+  const marks = container.querySelectorAll<HTMLElement>('.wz-search-hl')
+  expect(marks).toHaveLength(1)
+  expect([marks[0].style.left, marks[0].style.width]).toEqual(['70%', '30%'])
+  expect(marks[0].className).toContain('wz-search-hl-active')
+  expect(container.querySelector('span')!.textContent).toBe('계속 증가')
 })

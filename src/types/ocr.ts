@@ -8,6 +8,8 @@ export interface OcrWord {
   width: number
   height: number
   rotation: number // box angle; v1 always 0 (axis-aligned bbox)
+  /** Character edges (HwpTextRun), when the text is a HWP's own. */
+  charX?: number[]
 }
 
 export interface OcrPageResult {

@@ -92,7 +92,7 @@ function PdfViewerImpl({
     const map = new Map<number, TextLayerHighlight[]>()
     matches?.forEach((m, i) => {
       const arr = map.get(m.page) ?? []
-      arr.push({ itemStart: m.itemStart, itemEnd: m.itemEnd, active: false, index: i })
+      arr.push({ itemStart: m.itemStart, itemEnd: m.itemEnd, startChar: m.startChar, endChar: m.endChar, active: false, index: i })
       map.set(m.page, arr)
     })
     return map

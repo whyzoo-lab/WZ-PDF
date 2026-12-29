@@ -3071,6 +3071,15 @@ the hit marked (500 rows max); clicking one selects it. The DOM index's
 block marks (U+001F) are never matched across. The windowed spreadsheet's
 provider still takes the plain lower-cased needle.
 
+**Only the matched characters are marked** (`services/highlightParts.ts`); a
+text item is often a whole line. A match carries `startChar`/`endChar` in its
+first and last item. On a PDF they are wrapped in a `<mark>` inside pdf.js's own
+element (its viewer does the same), so stretch, zoom and rotation come along;
+anything that reads `e.target` in the layer must go through `closest('span')`.
+On HWP and OCR text the element's font only approximates the glyphs, so an
+empty `<mark>` is placed by share of the box: from rhwp's `charX`, or estimated
+for OCR (Hangul two, a letter one).
+
 ### Annotation coordinates
 Everything stored and exported uses the `effectiveZoom = PDF_RENDER_SCALE * zoom` divisor. If you pass plain `zoom` instead of `effectiveZoom` to `toStoredCoords`, annotations will be placed at the wrong position relative to the PDF.
 

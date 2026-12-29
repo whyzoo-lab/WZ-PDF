@@ -27,6 +27,8 @@ export interface HwpTextRun {
   /** The document's text runs straight on from the run before, with nothing
    *  between: a word the end of a line cut in two, or a change of font. */
   goesOn?: boolean
+  /** Each character's left edge from `x`, and the end of the last. */
+  charX?: number[]
 }
 
 export interface ViewerPage {

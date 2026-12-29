@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
+import { render, waitFor, fireEvent } from '@testing-library/react'
 import type { ViewerDoc } from '../../types/viewerDoc'
 
 // A stand-in for pdfjs's TextLayer that builds the DOM by pdfjs's own rules
@@ -121,5 +121,31 @@ describe('PdfTextLayer search highlights', () => {
     expect(getTextContent).toHaveBeenCalledTimes(1)
     expect(layerUpdate).toHaveBeenCalledTimes(3)
     expect([...container.querySelectorAll('span')]).toEqual(spans)
+  })
+})
+
+describe('PdfTextLayer marking the word alone', () => {
+  const layer = (d: ViewerDoc, highlights: { itemStart: number; itemEnd: number; startChar: number; endChar: number; active: boolean; index: number }[], onEditCommit?: () => void) => (
+    <PdfTextLayer pdfDoc={d} pageNumber={1} scale={1} rotation={0} width={100} height={100} highlights={highlights} onEditCommit={onEditCommit} />
+  )
+  const cat = { itemStart: 2, itemEnd: 2, startChar: 4, endChar: 7, active: true, index: 0 }
+
+  it('wraps the matched characters and puts the text back afterwards', async () => {
+    const d = doc()
+    const { container, rerender } = render(layer(d, [cat]))
+    await waitFor(() => expect(container.querySelector('.wz-search-hl-active')?.textContent).toBe('cat'))
+    const span = container.querySelector('.wz-search-hl-active')!.parentElement!
+    expect(span.textContent).toBe('the cat')
+    rerender(layer(d, []))
+    expect(container.querySelector('.wz-search-hl')).toBeNull()
+    expect(span.childNodes).toHaveLength(1)
+    expect(span.textContent).toBe('the cat')
+  })
+
+  it('edits the whole text item when its marked word is double-clicked', async () => {
+    const { container } = render(layer(doc(), [cat], vi.fn()))
+    await waitFor(() => expect(container.querySelector('.wz-search-hl-active')).not.toBeNull())
+    fireEvent.doubleClick(container.querySelector('.wz-search-hl-active')!)
+    await waitFor(() => expect(container.parentElement!.querySelector('input')?.value).toBe('the cat'))
   })
 })

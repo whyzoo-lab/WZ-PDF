@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react'
 import type { OcrWord } from '../../types/ocr'
+import { highlightParts, partBox } from '../../services/highlightParts'
 import type { TextLayerHighlight, TextEditCommit } from './PdfTextLayer'
 
 interface OcrTextLayerProps {
@@ -22,6 +23,8 @@ interface OcrTextLayerProps {
   reveal?: boolean
 }
 
+const pct = (share: number) => `${+(share * 100).toFixed(3)}%`
+
 /**
  * Transparent, positioned text overlay built from OCR words. Mirrors
  * PdfTextLayer's contract: one <span> per item, in order, so highlight item
@@ -33,17 +36,7 @@ interface OcrTextLayerProps {
  * bounds, the commit passes them straight through (no CSS→PDF conversion).
  */
 export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, height, rotation = 0, highlights, onEditCommit, reveal = true }: OcrTextLayerProps) {
-  const { hlSet, activeSet } = useMemo(() => {
-    const hlSet = new Set<number>()
-    const activeSet = new Set<number>()
-    for (const h of highlights ?? []) {
-      for (let i = h.itemStart; i <= h.itemEnd; i++) {
-        hlSet.add(i)
-        if (h.active) activeSet.add(i)
-      }
-    }
-    return { hlSet, activeSet }
-  }, [highlights])
+  const parts = useMemo(() => highlightParts(highlights), [highlights])
 
   // Bring the current match into view, once per match: scrolling on every
   // render held the reader at it (see PdfTextLayer).
@@ -57,7 +50,9 @@ export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, he
     const span = layerRef.current?.children[activeItem]
     if (!span || scrolledToRef.current === activeIndex) return
     scrolledToRef.current = activeIndex
-    span.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    // The word, not its line: zoomed in, the line can be wider than the view.
+    const target = span.querySelector('.wz-search-hl-active') ?? span
+    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
   }, [activeIndex, activeItem, words])
 
   const [editing, setEditing] = useState<number | null>(null)
@@ -110,8 +105,6 @@ export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, he
       {words.map((w, i) => {
         const cls = ['wz-ocr-span']
         if (editable) cls.push('wz-ocr-editable')
-        if (hlSet.has(i)) cls.push('wz-search-hl')
-        if (activeSet.has(i)) cls.push('wz-search-hl-active')
         // One-shot reveal flash that plays when the layer first mounts (i.e.
         // right after recognition completes), staggered so the regions light up
         // in reading order. Capped so large pages still finish quickly. Skipped
@@ -139,6 +132,19 @@ export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, he
             }}
           >
             {w.text}
+            {/* Boxes, not a wrapped word: this text only approximates the
+                glyphs under it, the word's place in the box is known. */}
+            {parts.get(i)?.map((p, k) => {
+              const { left, width: share } = partBox(w.text, p.from, p.to, w)
+              return (
+                <mark
+                  key={k}
+                  aria-hidden
+                  className={p.active ? 'wz-search-hl wz-search-hl-active' : 'wz-search-hl'}
+                  style={{ position: 'absolute', top: 0, height: '100%', left: pct(left), width: pct(share), pointerEvents: 'none' }}
+                />
+              )
+            })}
           </span>
         )
       })}

@@ -101,3 +101,13 @@ it('tells the size of a page that has not been drawn, without drawing it', () =>
   expect([v.pageSizeHint!(1), v.pageSizeHint!(2)]).toEqual([{ width: 794, height: 1123 }, { width: 1123, height: 794 }])
   expect(d.renderPageToCanvas).not.toHaveBeenCalled()
 })
+
+it('gives where each character stands, for a generated number its own', async () => {
+  const runs = [
+    { text: '가나', x: 0, y: 0, w: 20, h: 10, charX: [0, 10, 20] },
+    { text: ' ', x: 20, y: 0, w: 10, h: 10, charX: [0, 6], displayText: '1)', displayCharX: [0, 6, 10] },
+  ]
+  const d = { ...fakeDoc(), getPageTextLayout: () => JSON.stringify({ runs }) }
+  const got = await createHwpViewerDoc(d as never).getPageText!(1)
+  expect(got.map(r => r.charX)).toEqual([[0, 10, 20], [0, 6, 10]])
+})

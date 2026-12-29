@@ -5,12 +5,15 @@ import { DEFAULT_FIND_OPTIONS, findAll, snippetAt, type FindOptions, type Snippe
 /**
  * A single search hit. `itemStart`/`itemEnd` are indices into the page's
  * pdfjs text-content items (which map 1:1, in order, to the spans the text
- * layer renders) — the highlighter uses them to background the matched spans.
+ * layer renders); `startChar` is the match's first character in the first of
+ * them, `endChar` the one after its last in the last.
  */
 export interface SearchMatch {
   page: number
   itemStart: number
   itemEnd: number
+  startChar: number
+  endChar: number
   /** A line of context, for the results list. */
   snippet?: Snippet
 }
@@ -204,7 +207,11 @@ export function useSearch(
         while (itemStart + 1 < offsets.length && offsets[itemStart + 1] <= s) itemStart++
         if (itemEnd < itemStart) itemEnd = itemStart
         while (itemEnd + 1 < offsets.length && offsets[itemEnd + 1] < e) itemEnd++
-        into.push({ page, itemStart, itemEnd, snippet: snippetAt(pt.text, s, e) })
+        into.push({
+          page, itemStart, itemEnd,
+          startChar: s - offsets[itemStart], endChar: e - offsets[itemEnd],
+          snippet: snippetAt(pt.text, s, e),
+        })
       }
       if (performance.now() - lastFlush > FLUSH_MS) {
         flush(k + 1)

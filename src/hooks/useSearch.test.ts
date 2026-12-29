@@ -78,3 +78,16 @@ describe('useSearch when every match is before the page in view', () => {
     expect(result.current.active?.page).toBe(3)
   })
 })
+
+describe('where in its items a match is', () => {
+  it('names the first and last character, over a line end too', async () => {
+    const doc = {
+      getPage: vi.fn(async () => ({ getTextContent: async () => ({ items: [{ str: 'see the red', hasEOL: true }, { str: 'fox run' }] }) })),
+    } as unknown as import('../types/viewerDoc').ViewerDoc
+    const { result } = renderHook(() => useSearch(doc, 1))
+    await act(async () => { await result.current.run('red fox') })
+    expect(result.current.matches[0]).toMatchObject({ itemStart: 0, startChar: 8, itemEnd: 1, endChar: 3 })
+    await act(async () => { await result.current.run('red') })
+    expect(result.current.matches[0]).toMatchObject({ itemStart: 0, startChar: 8, itemEnd: 0, endChar: 11 })
+  })
+})
