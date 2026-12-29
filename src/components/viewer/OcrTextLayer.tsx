@@ -45,6 +45,21 @@ export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, he
     return { hlSet, activeSet }
   }, [highlights])
 
+  // Bring the current match into view, once per match: scrolling on every
+  // render held the reader at it (see PdfTextLayer).
+  const layerRef = useRef<HTMLDivElement>(null)
+  const scrolledToRef = useRef<number | null>(null)
+  const active = highlights?.find(h => h.active)
+  const activeIndex = active?.index ?? null
+  const activeItem = active?.itemStart ?? null
+  useEffect(() => {
+    if (activeIndex === null || activeItem === null) { scrolledToRef.current = null; return }
+    const span = layerRef.current?.children[activeItem]
+    if (!span || scrolledToRef.current === activeIndex) return
+    scrolledToRef.current = activeIndex
+    span.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [activeIndex, activeItem, words])
+
   const [editing, setEditing] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -80,6 +95,7 @@ export const OcrTextLayer = memo(function OcrTextLayer({ words, scale, width, he
 
   return (
     <div
+      ref={layerRef}
       className="pdf-text-layer no-print"
       // Turned by the same CSS as the pdf.js layer (index.css): without it the
       // words stayed upright over a turned page.

@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useLayoutEffect } from 'react'
-import type { ViewerDoc } from '../types/viewerDoc'
+import type { HwpTextRun, ViewerDoc } from '../types/viewerDoc'
 import { DEFAULT_FIND_OPTIONS, findAll, snippetAt, type FindOptions, type Snippet } from '../services/textSearch'
 
 /**
@@ -42,6 +42,25 @@ export interface UseSearchReturn {
   /** The currently-active match, or null. */
   active: SearchMatch | null
 }
+
+/**
+ * A HWP page's runs as search items, one for one: the text layer draws the same
+ * runs, and a match names them by index. Runs are joined where the text goes on
+ * (Korean breaks a line inside a word, so "증가하 / 는" must be found as one) or
+ * where they touch on one line; anything else, a cell or a paragraph, ends one.
+ */
+function hwpItems(runs: HwpTextRun[]): { str: string; hasEOL: boolean }[] {
+  return runs.map((run, i) => {
+    const next = runs[i + 1]
+    const middle = next && next.y + next.height / 2
+    const touches = !!next && middle >= run.y && middle <= run.y + run.height
+      && Math.abs(next.x - (run.x + run.width)) <= run.height / 2
+    return { str: run.text, hasEOL: !next?.goesOn && !touches }
+  })
+}
+
+/** Longest a search of text read on this thread runs before letting it breathe. */
+const SLICE_MS = 25
 
 /** How often results found so far are shown while a search runs. */
 const FLUSH_MS = 120
@@ -88,8 +107,10 @@ export function useSearch(
     const hit = cacheRef.current.pages.get(page)
     if (hit && !(hit.text.trim().length === 0 && ocrProvider?.(page)?.length)) return hit
 
-    const pg = await doc.getPage(page)
-    const content = await pg.getTextContent()
+    // A HWP says its own text, read here on the main thread; a PDF's comes from
+    // the page, through the worker.
+    const runs = await doc.getPageText?.(page)
+    const content = runs ? { items: hwpItems(runs) } : await (await doc.getPage(page)).getTextContent()
     // String items only. Marked-content markers (`beginMarkedContent` …) have no
     // `str`, and pdfjs's TextLayer creates no text element for them — counting
     // them as '' put every later match index past the element it names, so the
@@ -146,17 +167,24 @@ export function useSearch(
     const tail: SearchMatch[] = []
     let shownHead = 0
     let lastFlush = performance.now()
+    let sliceStart = performance.now()
     const flush = (done: number) => {
       const added = head.length - shownHead
       shownHead = head.length
       setMatches(head.concat(tail))
-      if (added > 0) setActiveIndex(i => i + added)
+      // Only a match after them moves along; with none, the first of these is it.
+      if (added > 0 && tail.length > 0) setActiveIndex(i => i + added)
       setProgress(done < order.length ? { done, total: order.length } : null)
     }
 
     for (let k = 0; k < order.length; k++) {
       // Bail if a newer search superseded this one.
       if (runIdRef.current !== myRun) return
+      if (pdfDoc.getPageText && performance.now() - sliceStart > SLICE_MS) {
+        await new Promise(resolve => setTimeout(resolve))
+        sliceStart = performance.now()
+        if (runIdRef.current !== myRun) return
+      }
       const page = order[k]
       let pt: PageText
       try {

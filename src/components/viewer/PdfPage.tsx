@@ -181,7 +181,7 @@ function PdfPageInner({
       .catch(() => { if (!cancelled) setHwpWords([]) })
     return () => { cancelled = true }
   }, [pdfDoc, pageNumber, kind])
-  const hasHwpText = !!(hwpWords && hwpWords.length > 0)
+  const hasHwpText = !!hwpWords?.some(w => w.text.trim())
 
   // Whether this page has text a screen reader could actually read. Declared up
   // here with the other hooks: everything below the loading early-return would

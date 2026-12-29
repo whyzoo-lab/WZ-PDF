@@ -64,3 +64,23 @@ describe('OcrTextLayer', () => {
     expect(container.querySelector('input')).toBeNull() // editor closes after commit
   })
 })
+
+describe('OcrTextLayer bringing the current match into view', () => {
+  it('scrolls to it once, and again only for another match', () => {
+    const scroll = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const words = ['가', '나', '다'].map((text, i) => ({ text, score: 1, x: 0, y: i * 20, width: 10, height: 10, rotation: 0 as const }))
+      const hl = (item: number, index: number) => [{ itemStart: item, itemEnd: item, active: true, index }]
+      const layer = (h: ReturnType<typeof hl>, scale = 1) => <OcrTextLayer words={words} scale={scale} width={100} height={100} highlights={h} />
+      const { rerender } = render(layer(hl(1, 0)))
+      expect(scroll).toHaveBeenCalledTimes(1)
+      expect((scroll.mock.contexts[0] as HTMLElement).textContent).toBe('나')
+      rerender(layer(hl(1, 0), 2))                 // a render is not a new match
+      expect(scroll).toHaveBeenCalledTimes(1)
+      rerender(layer(hl(2, 1)))
+      expect(scroll).toHaveBeenCalledTimes(2)
+    } finally { Element.prototype.scrollIntoView = original }
+  })
+})

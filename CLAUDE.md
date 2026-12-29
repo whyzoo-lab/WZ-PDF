@@ -84,7 +84,16 @@ Note: HWP pages are 0-based internally; the adapter converts to the app's 1-base
 
 **Integration** — `usePdfDocument` detects the file type and returns `{ pdfDoc: ViewerDoc | null, kind: 'pdf'|'hwp'|'image'|'eml', email, ... }`. Downstream code consumes `ViewerDoc` and is unaware of the source format; `pdfDoc` is null only for `eml`.
 
-**Text / search** — on screen HWP has no selectable text layer; `PdfTextLayer` is gated to `kind === 'pdf'`, and in-app selection/search go through OCR on the rendered canvas (same path as scanned PDFs).
+**Text / search** — HWP pages carry their own text (`getPageText`): the
+selectable layer (`OcrTextLayer` with those runs), find, and read-aloud need no
+OCR; only a page that is just a picture falls back to it. Find numbers the runs
+exactly as the layer draws them, so neither may filter. A line may break inside
+a word (57 times in 20 pages of one report), so the adapter marks a run that
+`goesOn` from the one before (same paragraph and cell, next `charStart`) and
+`useSearch` joins those. The runs are read on the main thread, so the search
+yields every 25 ms. The adapter gives `pageSizeHint` (the page's real size):
+with the US Letter guess, pages drawn above a match grew after the view had
+scrolled to it and pushed it 496 px off.
 
 **Export → PDF** — `exportHwpToPdf` in `src/services/pdfExporter.ts` composites the rendered page canvases (plus any annotation overlays) into a fresh PDF via pdf-lib, and doubles as an HWP→PDF converter.
 

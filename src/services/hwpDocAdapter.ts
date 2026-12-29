@@ -8,6 +8,18 @@ interface RhwpRun {
   /** What is drawn where it is not `text`: a number the document generates
    *  (a caption's, a footnote's), for which `text` holds only a blank. */
   displayText?: string
+  // Where in the document it is; the last five only inside a table or text box.
+  secIdx?: number; paraIdx?: number; charStart?: number
+  parentParaIdx?: number; controlIdx?: number; cellIdx?: number; cellParaIdx?: number; cellPath?: unknown
+}
+
+const paragraphOf = (r: RhwpRun) =>
+  JSON.stringify([r.secIdx, r.paraIdx, r.parentParaIdx, r.controlIdx, r.cellIdx, r.cellParaIdx, r.cellPath])
+
+/** Whether `next` starts at the very character `run` ends before. */
+function goesOn(run: RhwpRun | undefined, next: RhwpRun): boolean {
+  return run?.charStart !== undefined && next.charStart === run.charStart + [...run.text].length
+    && paragraphOf(run) === paragraphOf(next)
 }
 
 interface Bbox { x: number; y: number; width: number; height: number }
@@ -140,13 +152,19 @@ export function createHwpViewerDoc(doc: HwpDocument): ViewerDoc {
       try {
         const parsed = JSON.parse(doc.getPageTextLayout(idx0)) as { runs?: RhwpRun[] }
         const runs = (parsed.runs ?? [])
-          .map(r => ({ text: r.displayText || r.text, x: r.x, y: r.y, width: r.w, height: r.h }))
+          .map((r, i, all) => ({
+            text: r.displayText || r.text, x: r.x, y: r.y, width: r.w, height: r.h,
+            ...(goesOn(all[i - 1], r) ? { goesOn: true } : {}),
+          }))
           .filter(r => r.text && r.text.length > 0)
         return withNotes(runs, marksOf(idx0).notes)
       } catch {
         return []
       }
     },
+    // Its real size, so pages drawn later do not move what the reader (or a
+    // find that has just scrolled to its match) is looking at.
+    pageSizeHint: (page: number) => natural(page - 1),
     pageHasImages: (pageNumber: number) => marksOf(pageNumber - 1).image !== null,
     getPage: async (pageNumber: number): Promise<ViewerPage> => {
       const idx0 = pageNumber - 1

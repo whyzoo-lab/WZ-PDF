@@ -20,3 +20,61 @@ describe('useSearch with OCR provider', () => {
     expect(result.current.matches[0]).toMatchObject({ page: 1, itemStart: 1, itemEnd: 1 })
   })
 })
+
+describe('useSearch in a HWP', () => {
+  const run = (text: string, x: number, y: number, width: number, goesOn?: boolean) => ({ text, x, y, width, height: 12, ...(goesOn ? { goesOn } : {}) })
+  const hwp = (pages: ReturnType<typeof run>[][]) => ({
+    ...emptyTextDoc(), getPageText: vi.fn(async (n: number) => pages[n - 1]),
+  }) as unknown as import('../types/viewerDoc').ViewerDoc
+  const find = async (doc: import('../types/viewerDoc').ViewerDoc, n: number, q: string, ocr?: (p: number) => string[] | undefined) => {
+    const { result } = renderHook(() => useSearch(doc, n, ocr))
+    await act(async () => { await result.current.run(q) })
+    return result.current.matches.map(m => [m.page, m.itemStart, m.itemEnd])
+  }
+
+  it('finds the document text without OCR, counting runs as the page draws them', async () => {
+    const doc = hwp([[run('표지', 0, 0, 24)], [run(' ', 0, 0, 6), run('평가종류', 6, 0, 48)]])
+    expect(await find(doc, 2, '평가종류')).toEqual([[2, 1, 1]])
+  })
+
+  it('finds a word cut by the end of a line', async () => {
+    const doc = hwp([[run('계속 증가하', 0, 0, 70), run('는 추세', 0, 20, 40, true)]])
+    expect(await find(doc, 1, '증가하는')).toEqual([[1, 0, 1]])
+  })
+
+  it('finds a phrase drawn in pieces, and a number in its caption', async () => {
+    const doc = hwp([[run('그림 ', 0, 0, 30), run('1', 30, 0, 7), run(' 화면', 37, 0, 40)]])
+    expect(await find(doc, 1, '그림 1 화면')).toEqual([[1, 0, 2]])
+  })
+
+  it('does not run one paragraph or table cell into the next', async () => {
+    const doc = hwp([[run('금액', 0, 0, 24), run('비고', 200, 0, 24), run('합계', 0, 20, 24)]])
+    expect(await find(doc, 1, '금액비고')).toEqual([])
+    expect(await find(doc, 1, '비고합계')).toEqual([])
+  })
+
+  it('uses OCR on a page that is only a picture, and not on one with text', async () => {
+    const doc = hwp([[run('본문', 0, 0, 24)], []])
+    expect(await find(doc, 2, '스캔', () => ['스캔'])).toEqual([[2, 0, 0]])
+  })
+})
+
+describe('useSearch when every match is before the page in view', () => {
+  const doc = (texts: string[]) => ({
+    getPage: vi.fn(async (n: number) => ({ getTextContent: async () => ({ items: [{ str: texts[n - 1] }] }) })),
+  }) as unknown as import('../types/viewerDoc').ViewerDoc
+
+  it('makes the first of them the current match', async () => {
+    const { result } = renderHook(() => useSearch(doc(['x 표', '표', '없음']), 3, undefined, 3))
+    await act(async () => { await result.current.run('표') })
+    expect(result.current.matches).toHaveLength(2)
+    expect(result.current.activeIndex).toBe(0)
+    expect(result.current.active?.page).toBe(1)
+  })
+
+  it('still starts at the first match from the page in view on when there is one', async () => {
+    const { result } = renderHook(() => useSearch(doc(['표', '표', '표']), 3, undefined, 3))
+    await act(async () => { await result.current.run('표') })
+    expect(result.current.active?.page).toBe(3)
+  })
+})

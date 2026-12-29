@@ -83,3 +83,21 @@ describe('numbers the document generates', () => {
     expect(d.getPageLayerTreeWithProfile.mock.calls).toEqual([[0, 'screen', true, true]])
   })
 })
+
+describe('text that goes on over a line end', () => {
+  it('is marked, within one paragraph of one cell only', async () => {
+    const at = (text: string, y: number, charStart: number, paraIdx: number, cell?: number) =>
+      ({ text, x: 0, y, w: 50, h: 12, secIdx: 0, paraIdx, charStart, ...(cell === undefined ? {} : { parentParaIdx: 3, controlIdx: 0, cellIdx: cell, cellParaIdx: 0 }) })
+    const runs = [at('증가하', 0, 0, 1), at('는 추세', 20, 3, 1), at('새 문단', 40, 0, 2), at('가나', 60, 0, 0, 1), at('다라', 60, 2, 0, 2)]
+    const d = { ...fakeDoc(), getPageTextLayout: () => JSON.stringify({ runs }) }
+    const got = await createHwpViewerDoc(d as never).getPageText!(1)
+    expect(got.map(r => !!r.goesOn)).toEqual([false, true, false, false, false])
+  })
+})
+
+it('tells the size of a page that has not been drawn, without drawing it', () => {
+  const d = { ...fakeDoc(), getPageInfo: (i: number) => JSON.stringify(i ? { width: 1123, height: 794 } : { width: 794, height: 1123 }) }
+  const v = createHwpViewerDoc(d as never)
+  expect([v.pageSizeHint!(1), v.pageSizeHint!(2)]).toEqual([{ width: 794, height: 1123 }, { width: 1123, height: 794 }])
+  expect(d.renderPageToCanvas).not.toHaveBeenCalled()
+})

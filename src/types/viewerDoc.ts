@@ -22,7 +22,12 @@ export function isOfficeKind(kind: DocKind): kind is 'docx' | 'pptx' | 'sheet' {
 export interface ViewerViewport { width: number; height: number; scale: number }
 
 /** A positioned native text run (HWP), in page-point coordinates (scale-1 px). */
-export interface HwpTextRun { text: string; x: number; y: number; width: number; height: number }
+export interface HwpTextRun {
+  text: string; x: number; y: number; width: number; height: number
+  /** The document's text runs straight on from the run before, with nothing
+   *  between: a word the end of a line cut in two, or a change of font. */
+  goesOn?: boolean
+}
 
 export interface ViewerPage {
   getViewport(params: { scale: number }): ViewerViewport
