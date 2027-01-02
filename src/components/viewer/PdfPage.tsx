@@ -34,6 +34,8 @@ import { pagePlaceholder } from '../../utils/pagePlaceholder'
 import { sampleBackgroundColor } from '../../utils/sampleBgColor'
 
 // Visual constants for volatile markups
+/** Long enough for a page just drawn to reach the screen. */
+const AFTER_PAINT_MS = 30
 const PEN_COLOR        = '#FFFF00'
 const PEN_STROKE_WIDTH = 14   // PDF points → renders ~21px at zoom=1
 const PEN_OPACITY      = 0.4
@@ -166,21 +168,25 @@ function PdfPageInner({
   // HWP pages have no pdfjs text layer, but rhwp exposes positioned text runs.
   // Fetch them and render the same selectable overlay OCR uses — so HWP text is
   // selectable / copyable with no OCR pass. PDF and image-only HWP are unaffected.
+  // Once the page is drawn: reading them takes the main thread ~250 ms on the
+  // first page, and the reader is waiting for the page.
   const [hwpWords, setHwpWords] = useState<OcrWord[] | null>(null)
+  const drawn = pageData !== null
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync reset on dep change
     if (kind !== 'hwp' || !pdfDoc.getPageText) { setHwpWords(null); return }
+    if (!drawn) { setHwpWords(null); return }
     let cancelled = false
-    pdfDoc.getPageText(pageNumber)
+    const timer = setTimeout(() => pdfDoc.getPageText?.(pageNumber)
       .then(runs => {
         if (cancelled) return
         setHwpWords(runs.map(r => ({
           text: r.text, score: 1, x: r.x, y: r.y, width: r.width, height: r.height, rotation: 0, charX: r.charX,
         })))
       })
-      .catch(() => { if (!cancelled) setHwpWords([]) })
-    return () => { cancelled = true }
-  }, [pdfDoc, pageNumber, kind])
+      .catch(() => { if (!cancelled) setHwpWords([]) }), AFTER_PAINT_MS)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [pdfDoc, pageNumber, kind, drawn])
   const hasHwpText = !!hwpWords?.some(w => w.text.trim())
 
   // Whether this page has text a screen reader could actually read. Declared up

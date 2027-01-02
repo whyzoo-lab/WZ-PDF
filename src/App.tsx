@@ -19,6 +19,7 @@ import { useFlowSearch } from './hooks/useFlowSearch'
 import { useTts } from './hooks/useTts'
 import { SpeechHighlight } from './components/SpeechHighlight'
 import { TtsBar } from './components/TtsBar'
+import { holdFullSpeed } from './services/backgroundWork'
 import { planSpeech } from './services/ttsText'
 import { joinSpeechUnits, pagesForChunks, type SpeechStream, type SpeechUnit } from './services/speechPages'
 import { SearchBar } from './components/SearchBar'
@@ -1237,6 +1238,8 @@ export default function App() {
   const openPath = useCallback(async (filePath: string): Promise<boolean> => {
     const api = window.electronAPI
     if (!api) return false
+    const release = holdFullSpeed()
+    if (/\.hwpx?$/i.test(filePath)) void import('./services/hwpEngine').then(m => m.warmHwp()).catch(() => undefined)
     try {
       // Size first. A document too large to hold is paged in by range rather
       // than copied whole into this process — reading it whole is what used
@@ -1257,6 +1260,8 @@ export default function App() {
       console.error('Failed to open file:', err)
       showToast(t('error.openFailed', { error: errorMessage(err) }))
       return false
+    } finally {
+      release()
     }
   }, [loadPdfFile, showToast])
 
@@ -1914,6 +1919,7 @@ export default function App() {
     if (!view || office?.kind !== 'pptx' || !api?.pickVideoPath || !api.writeVideoFile || videoAbort.current) return
     const controller = new AbortController()
     videoAbort.current = controller
+    let release: (() => void) | undefined
     try {
       // The voice must be there before anything else is asked.
       try {
@@ -1931,8 +1937,8 @@ export default function App() {
 
       if (tts.status !== 'idle') stopTts()
       // Minutes of work that must not slow to a crawl when the reader switches
-      // to another window (main.ts, 'background-work'); undone in `finally`.
-      await api.setBackgroundWork?.(true)
+      // to another window (services/backgroundWork.ts); undone in `finally`.
+      release = holdFullSpeed()
       setVideoProgress({ phase: 'preparing', slide: 0, slides: 0, sentence: 0, sentences: 0 })
       const [{ officeJobToPdf }, { pptxText }, { buildSlideVideo }] = await Promise.all([
         import('./services/officePdf'),
@@ -1965,7 +1971,7 @@ export default function App() {
     } finally {
       videoAbort.current = null
       setVideoProgress(null)
-      void api.setBackgroundWork?.(false).catch(() => undefined)
+      release?.()
     }
   }, [office, file, tts, stopTts, showToast, reportSpeechFailure])
 

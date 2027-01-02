@@ -2144,6 +2144,35 @@ Read them with `performance.getEntriesByType('mark')`, or run with `?perf` for a
 one-line console summary. Whatever the cause turns out to be, the marks say
 which of the four stages to look at instead of starting from a wall-clock total.
 
+### Opening speed: where it went, and why not Rust (Jan 2027)
+
+Asked whether the desktop app should have its TypeScript converted to Rust or
+C++. Measured first: drawing is Chromium's, HWP is already Rust, and a CSV
+index took 0.2 s in Rust against 0.3 s in plain JavaScript — the time was in
+how the work was done. What changed, on a 1,000,000 x 8 CP949 CSV (77 MB),
+visible window, app start to sheet: 4.0 → 2.2 s.
+- **A covered or minimised window gets no processor time.** Chromium puts its
+  renderer at Idle priority; on a busy PC (50-90 %) an HWP was not open after
+  30 s and a 60,000-row xlsx took 16.5 s. `holdFullSpeed()`
+  (`services/backgroundWork.ts`, counted, released 3 s late) keeps it at Normal
+  while a `LoadingIndicator` is up, a path is being read, or a video is made:
+  1.9 s and 3.1 s. A window launched with a document starts that way
+  (`backgroundThrottling: !opening`). OCR and exports are not held yet.
+  **When timing the app, check the screen is not locked and the window not
+  covered**, or this is what is measured; a CPU profiler on the workers also
+  slowed a 0.2 s open to 36 s.
+- `services/csvRows.ts` replaces hucre's `parseCsv` in the viewer: cells are
+  slices, not built a character at a time. Same rows for 60,000 random texts.
+- `decodeText` decodes CP949 over 1 MB through a table made from the browser's
+  decoder (Chromium's own: 1,457 ms for 77 MB, ours 293); anything the table
+  lacks goes back to the browser. Node before 24.23 knows only EUC-KR there.
+- HWP: the page is drawn before its text is read, and the engine starts loading
+  while the file is read. Small (within the noise of four runs each).
+  **~700 ms of a first HWP open is compiling the engine** (991 ms cold, ~270
+  warm). Chromium does not keep compiled wasm for `app://`; served from an
+  intercepted https address it was written but never reused, 27 MB more on every
+  launch. Eager compilation only moves the time.
+
 ### Startup cost (measured, not guessed)
 
 Measured end to end on the packaged build over CDP (spawn → the app on screen):

@@ -24,6 +24,12 @@ function ensureInit(): Promise<void> {
   return initPromise
 }
 
+/** Start loading the engine for a document known by its name to need it, while
+ *  the file itself is still being read. */
+export function warmHwp(): void {
+  void ensureInit().catch(() => undefined) // loadHwp tries again, and reports
+}
+
 /** Parse HWP/HWPX bytes into a renderable document.
  *
  *  Korean faces are settled first: rhwp draws straight to a canvas, and canvas

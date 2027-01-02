@@ -222,6 +222,10 @@ function createWindow({ opening = false }: { opening?: boolean } = {}) {
     backgroundColor: '#111827', // paints the same gray during the brief load gap
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      // Launched with a document: full speed until it is open, even if the
+      // window is covered by then. The renderer gives it back
+      // (src/services/backgroundWork.ts).
+      backgroundThrottling: !opening,
       // ── Hardened defaults (explicit even when matching defaults) ─────────
       contextIsolation: true,             // renderer + preload in separate contexts
       nodeIntegration: false,             // no `require` in renderer
