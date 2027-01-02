@@ -2157,7 +2157,11 @@ visible window, app start to sheet: 4.0 → 2.2 s.
   (`services/backgroundWork.ts`, counted, released 3 s late) keeps it at Normal
   while a `LoadingIndicator` is up, a path is being read, or a video is made:
   1.9 s and 3.1 s. A window launched with a document starts that way
-  (`backgroundThrottling: !opening`). OCR and exports are not held yet.
+  (`backgroundThrottling: !opening`). So are OCR, saves and
+  exports, print previews, page edits, size reduction, redaction, signing,
+  find and compare (`useFullSpeed` in App takes their busy flags). Minimised,
+  on a busy PC: OCR of 6 scanned pages had not finished one in 65 s, now 5, as
+  in a visible window; a 74-page HWP to PDF was not done in 50 s, now 15 s.
   **When timing the app, check the screen is not locked and the window not
   covered**, or this is what is measured; a CPU profiler on the workers also
   slowed a 0.2 s open to 36 s.

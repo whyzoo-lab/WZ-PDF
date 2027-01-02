@@ -9,6 +9,7 @@ import { usePdfDocument } from './hooks/usePdfDocument'
 import { useAnnotations } from './hooks/useAnnotations'
 import { useFitZoom } from './hooks/useFitZoom'
 import { usePrint } from './hooks/usePrint'
+import { useFullSpeed } from './hooks/useFullSpeed'
 import { useExporters } from './hooks/useExporters'
 import { usePageOperations } from './hooks/usePageOperations'
 import { useOcr } from './hooks/useOcr'
@@ -470,6 +471,7 @@ export default function App() {
       const picked = input.files?.[0]
       if (!picked) return
       showToast(t('compare.running'))
+      const release = holdFullSpeed()
       void (async () => {
         try {
           const [{ wordsOfDocument, wordsOfFile }, { compareWords }] = await Promise.all([
@@ -483,6 +485,8 @@ export default function App() {
           showToast(result.changes.length ? t('compare.found', { n: result.changes.length }) : t('compare.identical'))
         } catch (err) {
           showToast(err instanceof Error && err.message === 'unsupported' ? t('compare.unsupported') : t('compare.failed', { error: errorMessage(err) }))
+        } finally {
+          release()
         }
       })()
     }
@@ -563,9 +567,14 @@ export default function App() {
     const chosen = REDACT_PATTERNS.filter(p => patterns.includes(p.id))
     if (text.trim()) chosen.push({ id: 'text', re: literal(text) })
     const out: Found[] = []
-    for (let p = 1; p <= numPages; p++) {
-      const words = (await wordsOfPage(pdfDoc, kind, p, ocr.ocrResults)).filter(w => w.rect) as { text: string; rect: { x: number; y: number; width: number; height: number } }[]
-      out.push(...findInWords(p, words, chosen))
+    const release = holdFullSpeed()
+    try {
+      for (let p = 1; p <= numPages; p++) {
+        const words = (await wordsOfPage(pdfDoc, kind, p, ocr.ocrResults)).filter(w => w.rect) as { text: string; rect: { x: number; y: number; width: number; height: number } }[]
+        out.push(...findInWords(p, words, chosen))
+      }
+    } finally {
+      release()
     }
     return out
   }, [pdfDoc, kind, numPages, ocr.ocrResults])
@@ -1846,6 +1855,7 @@ export default function App() {
     })
     if (target.kind === 'canceled') return
 
+    const release = holdFullSpeed()
     try {
       // From what "save as PDF" would write, not the file as opened: the stamps,
       // comments and filled-in fields on those pages used to be left behind.
@@ -1855,6 +1865,8 @@ export default function App() {
       if (saved) showToast(t('panel.savedSelected', { n: pageNums.length }))
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err))
+    } finally {
+      release()
     }
   }, [kind, pdfDoc, annotations, ocr.ocrResults, fileBytes, file, pdfForSigning, bytesUnavailable, showToast])
 
@@ -1864,6 +1876,11 @@ export default function App() {
   // printToPDF, so it opens the print dialog on the same layout, where "Save as
   // PDF" is one of the destinations.
   const [savingOfficePdf, setSavingOfficePdf] = useState(false)
+  // Work the reader started and may leave to run behind another window. Jobs
+  // with no state of their own (comparing, saving a selection, finding what to
+  // redact, a video) call holdFullSpeed themselves, as the loader does.
+  useFullSpeed(ocr.isOcrRunning || isExporting || savingOfficePdf || isPrinting || isPageOperating
+    || optimizing === true || redacting || !!signDialog?.busy || findBar.isSearching)
   // A ref, not the state: Ctrl+S held down, or pressed twice, must not start
   // a second save before the first has rendered its "saving" state — two
   // print layouts in the page at once each printed both documents.
